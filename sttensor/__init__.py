@@ -14,6 +14,7 @@ from . import multiscale
 from . import eulerian
 from . import optical_flow
 from . import benchmarks
+from . import respiratory
 
 try:
     from . import nn
@@ -24,6 +25,7 @@ except ImportError:
 
 from .gradients import (
     sobel,
+    scharr,
     temporal_difference,
     gradient_difference,
 )
@@ -60,6 +62,11 @@ from .optical_flow import (
     flow_to_colorwheel,
     flow_divergence_and_curl,
 )
+from .respiratory import (
+    DampedGoertzelBank,
+    SelectiveRespiratoryConfig,
+    SelectiveRespiratoryEstimator,
+)
 
 __version__ = "0.1.1"
 
@@ -73,8 +80,10 @@ __all__ = [
     "eulerian",
     "optical_flow",
     "benchmarks",
+    "respiratory",
     # gradients
     "sobel",
+    "scharr",
     "temporal_difference",
     "gradient_difference",
     # tensor
@@ -103,6 +112,10 @@ __all__ = [
     "farneback_flow",
     "flow_to_colorwheel",
     "flow_divergence_and_curl",
+    # respiratory
+    "DampedGoertzelBank",
+    "SelectiveRespiratoryConfig",
+    "SelectiveRespiratoryEstimator",
 ]
 
 if _HAS_NN:

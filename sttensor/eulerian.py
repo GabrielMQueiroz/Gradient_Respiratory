@@ -11,6 +11,7 @@ Provides pose-agnostic Eulerian processing with:
 from typing import Tuple, Optional
 import numpy as np
 import cv2
+from scipy.signal import butter, sosfilt, sosfilt_zi
 
 
 class EulerianConfig:
@@ -25,6 +26,14 @@ class EulerianConfig:
         coherence_th: float = 0.08,
         artifact_gate: float = 0.22,
         gate_mode: int = 0,  # 0: Soft AGC, 1: Hard Freeze, 2: Bypass
+        use_butterworth: bool = False,
+        fps: float = 30.0,
+        f_low: float = 0.20,
+        f_high: float = 1.65,
+        filter_order: int = 2,
+        use_scharr: bool = False,
+        use_st_gating: bool = False,
+        signed_projection: bool = False,
     ):
         self.alpha = float(alpha)
         self.tau = float(tau)
@@ -35,6 +44,14 @@ class EulerianConfig:
         self.coherence_th = float(coherence_th)
         self.artifact_gate = float(artifact_gate)
         self.gate_mode = int(gate_mode)
+        self.use_butterworth = bool(use_butterworth)
+        self.fps = float(fps)
+        self.f_low = float(f_low)
+        self.f_high = float(f_high)
+        self.filter_order = int(filter_order)
+        self.use_scharr = bool(use_scharr)
+        self.use_st_gating = bool(use_st_gating)
+        self.signed_projection = bool(signed_projection)
 
 
 class EulerianEngine:
@@ -47,11 +64,29 @@ class EulerianEngine:
         self.h = height
         self.iir_slow = np.zeros((height, width), dtype=np.float32)
         self.iir_fast = np.zeros((height, width), dtype=np.float32)
+        self.prev_ix: Optional[np.ndarray] = None
+        self.prev_iy: Optional[np.ndarray] = None
+        self._sos: Optional[np.ndarray] = None
+        self._sos_zi: Optional[np.ndarray] = None
+        self._sos_key: Optional[Tuple[float, float, float, int]] = None
         self.is_initialized = False
 
     def reset(self):
         """Reset internal temporal filter state buffers."""
         self.is_initialized = False
+        self.prev_ix = None
+        self.prev_iy = None
+        self._sos_zi = None
+
+    def _init_butterworth(self, gray: np.ndarray, cfg: EulerianConfig) -> None:
+        nyq = 0.5 * cfg.fps
+        low = np.clip(cfg.f_low / nyq, 1e-4, 0.98)
+        high = np.clip(cfg.f_high / nyq, low + 1e-4, 0.99)
+        self._sos = butter(cfg.filter_order, [low, high], btype="bandpass", output="sos")
+        zi_unit = sosfilt_zi(self._sos)  # shape (n_sections, 2)
+        # Initialize per-pixel filter state at the first frame's intensity
+        self._sos_zi = zi_unit[:, :, np.newaxis, np.newaxis] * gray[np.newaxis, np.newaxis, :, :]
+        self._sos_key = (cfg.fps, cfg.f_low, cfg.f_high, cfg.filter_order)
 
     def process(
         self,
@@ -93,29 +128,62 @@ class EulerianEngine:
             gray = cv2.cvtColor(patch_bgr, cv2.COLOR_BGR2GRAY).astype(np.float32)
             patch_3ch = patch_bgr
 
-        # Initialize IIR filter poles on first run or shape change
+        # Initialize filter states on first run or shape change
         if not self.is_initialized or self.iir_slow.shape != gray.shape:
             self.iir_slow = gray.copy()
             self.iir_fast = gray.copy()
+            if cfg.use_butterworth:
+                self._init_butterworth(gray, cfg)
+            self.prev_ix = None
+            self.prev_iy = None
             self.is_initialized = True
             empty_coh = np.zeros_like(gray)
             neutral_relief = np.full_like(patch_3ch, 128)
             return patch_3ch.copy(), neutral_relief, empty_coh, 0.0, 0.0, False
 
-        # 1. Dual-IIR Temporal Respiration Bandpass Filter
-        self.iir_slow += cfg.gamma_slow * (gray - self.iir_slow)
-        self.iir_fast += cfg.gamma_fast * (gray - self.iir_fast)
-        bandpass = self.iir_fast - self.iir_slow
+        # 1. Temporal Bandpass Filter (SOS Butterworth or fast Dual-IIR)
+        if cfg.use_butterworth:
+            key = (cfg.fps, cfg.f_low, cfg.f_high, cfg.filter_order)
+            if self._sos is None or self._sos_zi is None or self._sos_key != key:
+                self._init_butterworth(gray, cfg)
+            bp_out, self._sos_zi = sosfilt(
+                self._sos, gray[np.newaxis, :, :], axis=0, zi=self._sos_zi
+            )
+            bandpass = bp_out[0].astype(np.float32)
+        else:
+            self.iir_slow += cfg.gamma_slow * (gray - self.iir_slow)
+            self.iir_fast += cfg.gamma_fast * (gray - self.iir_fast)
+            bandpass = self.iir_fast - self.iir_slow
 
-        # 2. Spatial Gradients Ix, Iy with Edge Contrast Sensitivity scaling
-        g_scale = cfg.gradient_scale * 0.125
-        ix = cv2.Sobel(gray, cv2.CV_32F, 1, 0, ksize=3) * g_scale
-        iy = cv2.Sobel(gray, cv2.CV_32F, 0, 1, ksize=3) * g_scale
+        # 2. Spatial Gradients Ix, Iy (Scharr or Sobel)
+        if cfg.use_scharr:
+            g_scale = cfg.gradient_scale / 32.0
+            ix = cv2.Scharr(gray, cv2.CV_32F, 1, 0) * g_scale
+            iy = cv2.Scharr(gray, cv2.CV_32F, 0, 1) * g_scale
+        else:
+            g_scale = cfg.gradient_scale * 0.125
+            ix = cv2.Sobel(gray, cv2.CV_32F, 1, 0, ksize=3) * g_scale
+            iy = cv2.Sobel(gray, cv2.CV_32F, 0, 1, ksize=3) * g_scale
 
-        # 3. Structure Tensor 3x3 local neighborhood integration
-        jxx = cv2.boxFilter(ix * ix, -1, (3, 3))
-        jyy = cv2.boxFilter(iy * iy, -1, (3, 3))
-        jxy = cv2.boxFilter(ix * iy, -1, (3, 3))
+        # 3. Structure Tensor integration (spatio-temporal D or static grad)
+        if cfg.use_st_gating and self.prev_ix is not None:
+            dx = ix - self.prev_ix
+            dy = iy - self.prev_iy
+            gx_t, gy_t = dx, dy
+        else:
+            gx_t, gy_t = ix, iy
+
+        self.prev_ix = ix
+        self.prev_iy = iy
+
+        if cfg.use_scharr:
+            jxx = cv2.GaussianBlur(gx_t * gx_t, (3, 3), 0.8)
+            jyy = cv2.GaussianBlur(gy_t * gy_t, (3, 3), 0.8)
+            jxy = cv2.GaussianBlur(gx_t * gy_t, (3, 3), 0.8)
+        else:
+            jxx = cv2.boxFilter(gx_t * gx_t, -1, (3, 3))
+            jyy = cv2.boxFilter(gy_t * gy_t, -1, (3, 3))
+            jxy = cv2.boxFilter(gx_t * gy_t, -1, (3, 3))
 
         # 4. Rotation-Invariant Coherence Formula:
         diff = jxx - jyy
@@ -154,7 +222,13 @@ class EulerianEngine:
         diff_vis = np.clip(128.0 + clamped_motion * 18.0, 0, 255).astype(np.uint8)
         relief_bgr = cv2.cvtColor(diff_vis, cv2.COLOR_GRAY2BGR)
 
-        # 9. Coherence-weighted motion scalar
-        motion_scalar = float(np.mean(coherence_mask * clamped_motion))
+        # 9. Coherence-weighted motion scalar (signed gradient projection prevents edge cancellation)
+        if cfg.signed_projection:
+            grad_norm_sq = ix * ix + iy * iy + 1e-3
+            num_proj = np.sum(coherence_mask * clamped_motion * iy)
+            den_proj = np.sum(coherence_mask * grad_norm_sq) + 1e-6
+            motion_scalar = float(num_proj / den_proj)
+        else:
+            motion_scalar = float(np.mean(coherence_mask * clamped_motion))
 
         return out_bgr, relief_bgr, coherence, motion_scalar, motion_energy, is_gated

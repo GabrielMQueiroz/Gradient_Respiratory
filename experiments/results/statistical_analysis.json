@@ -1,0 +1,265 @@
+{
+  "n_subjects": 332,
+  "repeated_measures_anova": {
+    "F": 52.0923560205745,
+    "df1": 5,
+    "df2": 1655,
+    "p_value": 2.7115720699457598e-50,
+    "gg_epsilon": 0.7775508690768939,
+    "p_value_gg": 1.0135918613904523e-39,
+    "partial_eta_sq": 0.1359785837589952
+  },
+  "friedman_test": {
+    "chi2": 206.52846926767506,
+    "p_value": 1.138923342306806e-42
+  },
+  "pairwise_wilcoxon_holm": [
+    {
+      "comparison": "Raw Diff vs Selective Signed EVM",
+      "wilcoxon_W": 11438.5,
+      "p_raw": 1.3901268263909346e-11,
+      "cohens_dz": 0.41751492865196416,
+      "mean_diff_rpm": 6.337808264307229,
+      "p_holm": 4.170380479172804e-11
+    },
+    {
+      "comparison": "Legacy EVM vs Selective Signed EVM",
+      "wilcoxon_W": 8458.0,
+      "p_raw": 1.1219084846495974e-17,
+      "cohens_dz": 0.517690679590306,
+      "mean_diff_rpm": 7.543374670557229,
+      "p_holm": 4.48763393859839e-17
+    },
+    {
+      "comparison": "Lambda1(2f) vs Selective Signed EVM",
+      "wilcoxon_W": 6658.5,
+      "p_raw": 2.284777131782582e-28,
+      "cohens_dz": 0.6685534826235765,
+      "mean_diff_rpm": 8.191394484186747,
+      "p_holm": 1.1423885658912908e-27
+    },
+    {
+      "comparison": "Online Goertzel vs Selective Signed EVM",
+      "wilcoxon_W": 23730.0,
+      "p_raw": 0.025521344886430295,
+      "cohens_dz": 0.07040092094508095,
+      "mean_diff_rpm": 0.7881447665662654,
+      "p_holm": 0.05104268977286059
+    },
+    {
+      "comparison": "Selective Fused vs Selective Signed EVM",
+      "wilcoxon_W": 7181.5,
+      "p_raw": 0.12345418526050643,
+      "cohens_dz": 0.0509164943354909,
+      "mean_diff_rpm": 0.31402955572289154,
+      "p_holm": 0.12345418526050643
+    }
+  ],
+  "manova_clinical_factors": {
+    "facility_code": {
+      "n": 332,
+      "n_groups": 3,
+      "n_vars": 4,
+      "pillai_trace": 0.11273572496420432,
+      "F_pillai": 4.8833359682225215,
+      "df1_pillai": 8.0,
+      "df2_pillai": 654.0,
+      "p_pillai": 7.161654245059405e-06,
+      "wilks_lambda": 0.8890832106714451,
+      "F_wilks": 4.9343567223210885,
+      "df1_wilks": 8.0,
+      "df2_wilks": 652.0,
+      "p_wilks": 6.081206701557343e-06
+    },
+    "age_group": {
+      "n": 332,
+      "n_groups": 3,
+      "n_vars": 4,
+      "pillai_trace": 0.09740009241334638,
+      "F_pillai": 4.185040440210585,
+      "df1_pillai": 8.0,
+      "df2_pillai": 654.0,
+      "p_pillai": 6.69001175986011e-05,
+      "wilks_lambda": 0.9029505637545454,
+      "F_wilks": 4.2680669471935335,
+      "df1_wilks": 8.0,
+      "df2_wilks": 652.0,
+      "p_wilks": 5.145417730022309e-05
+    },
+    "cough_observed": {
+      "n": 332,
+      "n_groups": 2,
+      "n_vars": 4,
+      "pillai_trace": 0.031628916682411384,
+      "F_pillai": 2.6701168419122774,
+      "df1_pillai": 4.0,
+      "df2_pillai": 327.0,
+      "p_pillai": 0.03222663442680375,
+      "wilks_lambda": 0.9683710833175887,
+      "F_wilks": 2.6701168419122703,
+      "df1_wilks": 4.0,
+      "df2_wilks": 327.0,
+      "p_wilks": 0.03222663442680409
+    },
+    "diff_breath_observed": {
+      "n": 332,
+      "n_groups": 2,
+      "n_vars": 4,
+      "pillai_trace": 0.02807539987476588,
+      "F_pillai": 2.3614629565568923,
+      "df1_pillai": 4.0,
+      "df2_pillai": 327.0,
+      "p_pillai": 0.0531328637177943,
+      "wilks_lambda": 0.9719246001252341,
+      "F_wilks": 2.3614629565568963,
+      "df1_wilks": 4.0,
+      "df2_wilks": 327.0,
+      "p_wilks": 0.05313286371779395
+    },
+    "sex": {
+      "n": 332,
+      "n_groups": 2,
+      "n_vars": 4,
+      "pillai_trace": 0.006848886034443029,
+      "F_pillai": 0.5637575444889801,
+      "df1_pillai": 4.0,
+      "df2_pillai": 327.0,
+      "p_pillai": 0.6891290305932467,
+      "wilks_lambda": 0.9931511139655569,
+      "F_wilks": 0.5637575444889871,
+      "df1_wilks": 4.0,
+      "df2_wilks": 327.0,
+      "p_wilks": 0.6891290305932419
+    }
+  },
+  "clinical_concordance_and_who": [
+    {
+      "method": "Raw Diff",
+      "lins_ccc": 0.1668068613318592,
+      "who_sensitivity": 0.30952380952380953,
+      "who_specificity": 0.875,
+      "who_f1": 0.36879432624113473,
+      "cohen_kappa": 0.2064668600279299
+    },
+    {
+      "method": "Legacy EVM",
+      "lins_ccc": 0.09981258554604511,
+      "who_sensitivity": 0.25,
+      "who_specificity": 0.9798387096774194,
+      "who_f1": 0.38181818181818183,
+      "cohen_kappa": 0.2978352824085595
+    },
+    {
+      "method": "Lambda1(2f)",
+      "lins_ccc": 0.20953718091244802,
+      "who_sensitivity": 0.2976190476190476,
+      "who_specificity": 0.9112903225806451,
+      "who_f1": 0.3816793893129771,
+      "cohen_kappa": 0.24452185638835833
+    },
+    {
+      "method": "Online Goertzel",
+      "lins_ccc": 0.62679506033795,
+      "who_sensitivity": 0.7857142857142857,
+      "who_specificity": 0.8306451612903226,
+      "who_f1": 0.6875,
+      "cohen_kappa": 0.5631578947368421
+    },
+    {
+      "method": "Selective Fused",
+      "lins_ccc": 0.6152882539498181,
+      "who_sensitivity": 0.7023809523809523,
+      "who_specificity": 0.8790322580645161,
+      "who_f1": 0.6820809248554913,
+      "cohen_kappa": 0.5701911307786461
+    },
+    {
+      "method": "Selective Signed EVM",
+      "lins_ccc": 0.656055395422423,
+      "who_sensitivity": 0.75,
+      "who_specificity": 0.8669354838709677,
+      "who_f1": 0.7,
+      "cohen_kappa": 0.5891089108910891
+    }
+  ],
+  "subgroups_selective_evm": {
+    "facility": [
+      {
+        "group": "Community Clinic",
+        "n": 103,
+        "mae_rpm": 4.304403064320389,
+        "median_ae_rpm": 2.02734375,
+        "within_5rpm_pct": 75.72815533980582
+      },
+      {
+        "group": "Institute of Child & Mother Health",
+        "n": 137,
+        "mae_rpm": 9.855597057481752,
+        "median_ae_rpm": 4.458984375,
+        "within_5rpm_pct": 51.09489051094891
+      },
+      {
+        "group": "Upazila Health Complex",
+        "n": 92,
+        "mae_rpm": 5.301800271739131,
+        "median_ae_rpm": 2.2646484375,
+        "within_5rpm_pct": 70.65217391304348
+      }
+    ],
+    "age_group": [
+      {
+        "group": "<2m (neonate)",
+        "n": 38,
+        "mae_rpm": 10.968801398026315,
+        "median_ae_rpm": 5.8349609375,
+        "within_5rpm_pct": 47.368421052631575
+      },
+      {
+        "group": "2-11m (infant)",
+        "n": 134,
+        "mae_rpm": 7.596271571828358,
+        "median_ae_rpm": 2.9208984375,
+        "within_5rpm_pct": 58.2089552238806
+      },
+      {
+        "group": "12-59m (child)",
+        "n": 160,
+        "mae_rpm": 5.2913818359375,
+        "median_ae_rpm": 1.9755859375,
+        "within_5rpm_pct": 73.125
+      }
+    ],
+    "cough_observed": [
+      {
+        "group": "Yes",
+        "n": 244,
+        "mae_rpm": 7.429159195696721,
+        "median_ae_rpm": 2.783203125,
+        "within_5rpm_pct": 60.65573770491803
+      },
+      {
+        "group": "No",
+        "n": 88,
+        "mae_rpm": 5.325239701704546,
+        "median_ae_rpm": 2.1025390625,
+        "within_5rpm_pct": 73.86363636363636
+      }
+    ],
+    "diff_breath_observed": [
+      {
+        "group": "Yes",
+        "n": 67,
+        "mae_rpm": 9.549819263059701,
+        "median_ae_rpm": 4.958984375,
+        "within_5rpm_pct": 50.74626865671642
+      },
+      {
+        "group": "No",
+        "n": 265,
+        "mae_rpm": 6.194332252358491,
+        "median_ae_rpm": 2.41796875,
+        "within_5rpm_pct": 67.54716981132076
+      }
+    ]
+  }
+}

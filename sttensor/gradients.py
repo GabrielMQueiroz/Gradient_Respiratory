@@ -4,7 +4,12 @@ Module for computing spatial gradients, temporal differences, and gradient diffe
 
 from typing import Tuple, Union
 import numpy as np
-from scipy.ndimage import sobel as scipy_sobel
+from scipy.ndimage import correlate, sobel as scipy_sobel
+
+_SCHARR_X = np.array(
+    [[-3.0, 0.0, 3.0], [-10.0, 0.0, 10.0], [-3.0, 0.0, 3.0]], dtype=np.float64
+) / 32.0
+_SCHARR_Y = _SCHARR_X.T
 
 
 def sobel(
@@ -66,6 +71,55 @@ def sobel(
     else:
         gx = scipy_sobel(frame_arr, axis=1, mode=mode, cval=cval)
         gy = scipy_sobel(frame_arr, axis=0, mode=mode, cval=cval)
+        return gx, gy
+
+
+def scharr(
+    frame: np.ndarray,
+    axis: str = "both",
+    mode: str = "reflect",
+    cval: float = 0.0,
+) -> Union[np.ndarray, Tuple[np.ndarray, np.ndarray]]:
+    """
+    Compute rotationally isotropic 3x3 Scharr spatial gradients of a 2D frame.
+
+    Compared to Sobel, Scharr minimizes angular error across spatial frequencies,
+    improving structure-tensor orientation and directional smoothing accuracy.
+
+    Parameters
+    ----------
+    frame : np.ndarray
+        2D grayscale image array of shape (H, W).
+    axis : str, default='both'
+        Gradient axis: 'x', 'y', or 'both' (returns (Gx, Gy)).
+    mode : str, default='reflect'
+        Boundary condition mode for convolution.
+    cval : float, default=0.0
+        Fill value when mode is 'constant'.
+    """
+    frame_arr = np.asarray(frame)
+    if frame_arr.ndim != 2:
+        raise ValueError(
+            f"frame must be a 2D grayscale image array, but got shape {frame_arr.shape} "
+            f"with {frame_arr.ndim} dimensions."
+        )
+
+    if not np.issubdtype(frame_arr.dtype, np.floating):
+        frame_arr = frame_arr.astype(np.float64)
+
+    axis_lower = axis.lower()
+    if axis_lower not in ("x", "y", "both"):
+        raise ValueError(
+            f"Invalid axis '{axis}'. Must be one of 'x', 'y', or 'both'."
+        )
+
+    if axis_lower == "x":
+        return correlate(frame_arr, _SCHARR_X, mode=mode, cval=cval)
+    elif axis_lower == "y":
+        return correlate(frame_arr, _SCHARR_Y, mode=mode, cval=cval)
+    else:
+        gx = correlate(frame_arr, _SCHARR_X, mode=mode, cval=cval)
+        gy = correlate(frame_arr, _SCHARR_Y, mode=mode, cval=cval)
         return gx, gy
 
 

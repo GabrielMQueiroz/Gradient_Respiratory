@@ -6,7 +6,7 @@ from typing import Optional
 import numpy as np
 from scipy.ndimage import convolve, gaussian_filter
 
-from .eigen import decompose_tensor, coherence
+from .eigen import fast_coherence
 
 
 def background_mask(
@@ -68,6 +68,8 @@ def adaptive_gaussian_filter(
     alpha: Optional[float] = None,
     num_scales: int = 16,
     mode: str = "reflect",
+    scale_spacing: str = "linear",
+    trace_sigma: float = 0.0,
 ) -> np.ndarray:
     """
     Apply adaptive Gaussian smoothing to structure tensor T.
@@ -114,6 +116,12 @@ def adaptive_gaussian_filter(
         raise ValueError(f"k must be non-negative, got {k}.")
     if alpha is not None and alpha < 0.0:
         raise ValueError(f"alpha must be non-negative, got {alpha}.")
+    if trace_sigma < 0.0:
+        raise ValueError(f"trace_sigma must be non-negative, got {trace_sigma}.")
+    if scale_spacing not in ("linear", "log"):
+        raise ValueError(
+            f"scale_spacing must be 'linear' or 'log', got '{scale_spacing}'."
+        )
 
     if T_arr.size == 0 or sigma_max == 0.0 or num_scales <= 1:
         return T_arr.copy()
@@ -123,6 +131,8 @@ def adaptive_gaussian_filter(
 
     # Compute trace: Tr(T) = Txx + Tyy
     trace = T_float[..., 0, 0] + T_float[..., 1, 1]
+    if trace_sigma > 0.0:
+        trace = gaussian_filter(trace, sigma=trace_sigma, mode=mode)
     # Symmetrize off-diagonal
     Txy = 0.5 * (T_float[..., 0, 1] + T_float[..., 1, 0])
     Txx = T_float[..., 0, 0]
@@ -136,8 +146,14 @@ def adaptive_gaussian_filter(
     sigmas = sigma_max / (1.0 + k * np.maximum(trace, 0.0))
 
     # Scale-space bank: discrete scales from 0.0 to sigma_max
-    scale_levels = np.linspace(0.0, sigma_max, num_scales)
-    delta_s = sigma_max / (num_scales - 1)
+    if scale_spacing == "log":
+        # Geometric scale-space spacing: denser resolution near small sigma (edges)
+        sigma_min = min(0.25, sigma_max / max(num_scales, 2))
+        scale_levels = np.concatenate(
+            [[0.0], np.geomspace(sigma_min, sigma_max, num_scales - 1)]
+        )
+    else:
+        scale_levels = np.linspace(0.0, sigma_max, num_scales)
 
     H, W = trace.shape
     components = [Txx, Txy, Tyy]
@@ -150,10 +166,15 @@ def adaptive_gaussian_filter(
             bank[s_idx] = gaussian_filter(comp, sigma=scale_levels[s_idx], mode=mode)
         filtered_banks.append(bank)
 
-    # Scale index and interpolation weights
-    idx = np.clip((sigmas / delta_s).astype(np.intp), 0, num_scales - 2)
-    weight = (sigmas - scale_levels[idx]) / delta_s
-    weight = np.clip(weight, 0.0, 1.0)
+    # Scale index and interpolation weights (supports both linear and non-uniform log scales)
+    idx = np.clip(
+        np.searchsorted(scale_levels, sigmas, side="right") - 1,
+        0,
+        num_scales - 2,
+    )
+    s0 = scale_levels[idx]
+    s1 = scale_levels[idx + 1]
+    weight = np.clip((sigmas - s0) / np.maximum(s1 - s0, 1e-12), 0.0, 1.0)
 
     out = np.empty_like(T_float)
     smoothed_comps = []
@@ -300,8 +321,7 @@ def directional_smooth(
         smoothed_comps.append((1.0 - weight) * v0 + weight * v1)
 
     if blend_coherence:
-        evals, _ = decompose_tensor(T_float)
-        coh = coherence(evals)
+        coh = fast_coherence(T_float)
         for c_idx, comp in enumerate(components):
             iso = gaussian_filter(comp, sigma=sigma_perp, mode=mode)
             smoothed_comps[c_idx] = coh * smoothed_comps[c_idx] + (1.0 - coh) * iso

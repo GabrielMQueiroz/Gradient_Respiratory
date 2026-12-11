@@ -1,0 +1,42 @@
+{
+  "device": "cuda",
+  "gpu_name": "NVIDIA GeForce RTX 5060 Ti",
+  "optimization_seconds": 5.364,
+  "n_train": 36,
+  "n_val": 12,
+  "n_test": 12,
+  "baseline_evm_only_test": {
+    "mae": 9.541666984558105,
+    "within_5rpm": 58.333333333333336,
+    "pearson_r": 0.30506558276072826
+  },
+  "init_fusion_test_mae": 8.708333969116211,
+  "best_gd_test": {
+    "mae": 8.833333969116211,
+    "median_ae": 1.5,
+    "within_5rpm": 58.33333730697632,
+    "pearson_r": 0.2576177922833542
+  },
+  "init_params": {
+    "beta": 0.5007752776145935,
+    "w_f": 0.6456562876701355,
+    "w_2f": 0.3543437123298645,
+    "w_signed_lam1": 0.09121276438236237,
+    "freq_tilt": 0.0,
+    "freq_quad": 0.0,
+    "win_snr_pow": 0.6931471824645996,
+    "full_clip_weight": 0.7931472063064575,
+    "soft_argmax_temp": 25.000001907348633
+  },
+  "learned_params": {
+    "beta": 0.3727344572544098,
+    "w_f": 0.7133877873420715,
+    "w_2f": 0.28661221265792847,
+    "w_signed_lam1": 0.09784065186977386,
+    "freq_tilt": 0.3576418161392212,
+    "freq_quad": -0.3549007475376129,
+    "win_snr_pow": 0.5299980640411377,
+    "full_clip_weight": 0.9738718271255493,
+    "soft_argmax_temp": 17.368330001831055
+  }
+}
