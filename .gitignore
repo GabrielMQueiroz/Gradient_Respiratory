@@ -57,5 +57,7 @@ venv.bak/
 Thumbs.db
 desktop.ini
 
-# External datasets
+# External clinical datasets (5.67 GB — download from Mendeley Data:
+# https://data.mendeley.com/datasets/72dd3rkttf/2 | DOI: 10.17632/72dd3rkttf.2)
 data/
+*.dta

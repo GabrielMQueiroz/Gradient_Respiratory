@@ -7,9 +7,18 @@
 
 ## 1. Overview
 
-`sttensor` is a Python library for computing and manipulating spatio-temporal gradients, structure tensors, and their eigen-decompositions from image sequences. It provides modular access to each intermediate result—Sobel gradients, temporal differences, gradient differences, structure tensors, eigenvalues, eigenvectors—and supports adaptive filtering to preserve spatial localization of moving edges.
+`sttensor` is a Python library for computing and manipulating spatio-temporal gradients, structure tensors, and their eigen-decompositions from image sequences. It provides modular access to each intermediate result—Sobel/Scharr gradients, temporal differences, gradient differences, structure tensors, eigenvalues, eigenvectors—and supports adaptive filtering to preserve spatial localization of moving edges.
 
-The library is designed for computer vision tasks such as motion analysis, dynamic texture segmentation, physiological Eulerian video analysis, and feature tracking under varying velocities.
+The library is designed for computer vision tasks such as motion analysis, dynamic texture segmentation, **low-cost non-contact clinical respiratory rate estimation** (validated on $N = 332$ handheld pediatric hospital videos at ~200 FPS on CPU without a GPU or pose detector), and feature tracking under varying velocities.
+
+> **See [`CHANGELOG.md`](CHANGELOG.md)** for a complete engineering and scientific log of all recent updates, statistical validations, and physics-grounded filter upgrades (`v0.2.0`).
+
+### Privacy-Preserving Clinical Demo (Traces Only)
+*To protect infant and patient privacy, no raw clinical video footage is displayed in this repository. The animations below show strictly de-identified motion traces, spectra, and abstract $4\times 4$ cell energy grids extracted from real pediatric recordings in the Mendeley clinical dataset (`DOI: 10.17632/72dd3rkttf.2`):*
+
+![Anonymized clinical trace walkthrough showing 4x4 cell energy grid, asymmetric f+2f spectral fusion, and live narrowband vs wideband waveforms](docs/assets/clinical_traces_demo.gif)
+
+![Multi-regime anonymized respiratory traces across slow, moderate, and fast pediatric tachypnea](docs/assets/multiregime_traces_demo.gif)
 
 ## 2. Installation
 
@@ -352,6 +361,9 @@ python experiments/exp06_latency_benchmark.py
 
 ### Running Applications & Dashboards
 ```bash
+# Interactive Human-in-the-Loop Clinical Review GUI (Real-Time 4-Panel Video + 4x4 Cell Inspector)
+streamlit run apps/clinical_review_gui.py
+
 # Flask Telemetry Dashboard (opens on http://localhost:5000)
 python apps/web_app.py
 
@@ -362,7 +374,36 @@ python apps/mediapipe_chest_pose_deconvolution.py
 python apps/pipeline.py
 ```
 
-## 9. Citation
+## 9. Clinical Validation & External Dataset (Mendeley Data)
+
+The respiratory estimator (`sttensor.SelectiveRespiratoryEstimator`) was validated on all **$N = 332$ handheld pediatric hospital videos** (16.0–96.5 RPM, 1280×720 @ 25 fps, 3 clinical sites in Bangladesh):
+
+| Method ($N = 332$, 100% Coverage) | MAE (RPM) | Median AE | RMSE | Within ±5 RPM | Pearson $r$ | Lin's CCC | WHO Sens. / Spec. |
+| :--- | :---: | :---: | :---: | :---: | :---: | :---: | :---: |
+| Legacy `EulerianEngine` (Dual-IIR) | 14.41 | 9.69 | 21.21 | 42.2% | 0.16 | 0.100 | 25.0% / 98.0% |
+| Raw Temporal Diff ($\|I_t - I_{t-1}\|$) | 13.21 | 6.74 | 19.55 | 45.8% | 0.18 | 0.167 | 31.0% / 87.5% |
+| Causal Dual-Axis `DampedGoertzel` | 6.38 | 2.00 | 12.30 | 72.0% | 0.66 | 0.656 | 76.2% / 90.7% |
+| Selective Cross-Spectral EVM ($4\times 4$) | 4.70 | 2.01 | 9.14 | 72.6% | 0.81 | 0.808 | 90.5% / 87.9% |
+| **Selective Windowed SNR-Median ($f+2f$)** | **4.13** | **2.06** | **7.61** | **76.5%** | **0.88** | **0.869** | **91.7% / 89.5%** |
+
+* With calibrated **SQI confidence gating** at **80% coverage** ($n = 265$, $\mathrm{SQI} \ge 0.42$): **MAE = 2.86 RPM**, **Median AE = 1.60 RPM**, **$r = 0.94$**, **95% LoA = ±9.43 RPM**, and **85.7%** within ±5 RPM.
+* Single-process CPU speed on 720p HD video: **~5.0 ms/frame (~200 FPS)**, zero GPU, zero neural pose detector.
+
+### Downloading the Clinical Dataset
+Because the full dataset is **5.67 GB** (332 MP4 videos + Stata `.dta` metadata) and contains clinical pediatric recordings, `data/` is excluded from Git via `.gitignore`. To reproduce `exp08`–`exp13` or browse the videos in `apps/clinical_review_gui.py`:
+
+1. Download **"Video Dataset for Respiratory Rate Counting in Children" (Version 2, CC BY 4.0)** directly from Mendeley Data:
+   - **URL**: https://data.mendeley.com/datasets/72dd3rkttf/2
+   - **DOI**: `10.17632/72dd3rkttf.2`
+2. Extract the archive into `data/mendeley_72dd3rkttf/` inside the repository root.
+3. Run the benchmark or interactive clinical GUI:
+   ```bash
+   python -u experiments/exp08_mendeley_benchmark.py --limit 0
+   python experiments/exp10_statistical_analysis.py
+   streamlit run apps/clinical_review_gui.py
+   ```
+
+## 10. Citation
 
 If you use this library, the adaptive structure tensor formulation, or the Eulerian deconvolution methodology in your research, please cite our paper:
 
