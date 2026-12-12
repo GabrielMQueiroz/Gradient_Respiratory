@@ -14,11 +14,11 @@ The library is designed for computer vision tasks such as motion analysis, dynam
 > **See [`CHANGELOG.md`](CHANGELOG.md)** for a complete engineering and scientific log of all recent updates, statistical validations, and physics-grounded filter upgrades (`v0.2.0`).
 
 ### Privacy-Preserving Clinical Demo (Traces Only)
-*To protect infant and patient privacy, no raw clinical video footage is displayed in this repository. The animations below show strictly de-identified motion traces, spectra, and abstract $4\times 4$ cell energy grids extracted from real pediatric recordings in the Mendeley clinical dataset (`DOI: 10.17632/72dd3rkttf.2`):*
+*To protect infant and patient privacy, no raw clinical video footage is displayed in this repository. The animations below show strictly de-identified traces, spectra, and abstract $4\times 4$ cell energy grids comparing **Legacy Default `EulerianEngine` (v0.1.1)** against **Proposed `Selective ST-EVM + f+2f` (v0.2.0)** on real pediatric recordings from the Mendeley clinical dataset (`DOI: 10.17632/72dd3rkttf.2`):*
 
-![Anonymized clinical trace walkthrough showing 4x4 cell energy grid, asymmetric f+2f spectral fusion, and live narrowband vs wideband waveforms](docs/assets/clinical_traces_demo.gif)
+![Legacy Default EVM vs Proposed Selective ST-EVM trace walkthrough with anonymized 4x4 cell energy grid and spectrum](docs/assets/clinical_traces_demo.gif)
 
-![Multi-regime anonymized respiratory traces across slow, moderate, and fast pediatric tachypnea](docs/assets/multiregime_traces_demo.gif)
+![Legacy Default EVM vs Proposed Selective ST-EVM across slow, moderate, and fast pediatric tachypnea](docs/assets/multiregime_traces_demo.gif)
 
 ## 2. Installation
 
@@ -387,7 +387,16 @@ The respiratory estimator (`sttensor.SelectiveRespiratoryEstimator`) was validat
 | **Selective Windowed SNR-Median ($f+2f$)** | **4.13** | **2.06** | **7.61** | **76.5%** | **0.88** | **0.869** | **91.7% / 89.5%** |
 
 * With calibrated **SQI confidence gating** at **80% coverage** ($n = 265$, $\mathrm{SQI} \ge 0.42$): **MAE = 2.86 RPM**, **Median AE = 1.60 RPM**, **$r = 0.94$**, **95% LoA = ±9.43 RPM**, and **85.7%** within ±5 RPM.
+* **Inferential Statistics**: Repeated-measures ANOVA $F(6, 1986) = 103.44$ ($p = 1.50\times 10^{-113}$, $\eta_p^2 = 0.238$), Friedman $\chi^2 = 417.72$ ($p = 4.34\times 10^{-87}$); one-way MANOVA confirms **zero sex bias** ($p = 0.948$) and **neutralized cough artifacts** ($p = 0.212$).
 * Single-process CPU speed on 720p HD video: **~5.0 ms/frame (~200 FPS)**, zero GPU, zero neural pose detector.
+
+### Statistical Performance Figures ($N = 332$ Clinical Videos)
+
+![Mendeley N=332 benchmark: MAE/MedAE, clinical scatter r=0.88 vs 0.16, Bland-Altman by site, and CDF](docs/assets/fig_mendeley_benchmark.png)
+
+![Per-subject Ground Truth vs Estimated RR difference analysis and breathing-rate regime breakdown](docs/assets/fig_gt_vs_estimated_diff.png)
+
+![SQI confidence gating coverage vs accuracy, SQI separation, and auto-exposure luminosity spike diagnosis](docs/assets/fig_sqi_and_diagnostics.png)
 
 ### Downloading the Clinical Dataset
 Because the full dataset is **5.67 GB** (332 MP4 videos + Stata `.dta` metadata) and contains clinical pediatric recordings, `data/` is excluded from Git via `.gitignore`. To reproduce `exp08`–`exp13` or browse the videos in `apps/clinical_review_gui.py`:
