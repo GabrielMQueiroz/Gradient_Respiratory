@@ -113,23 +113,22 @@ By Parseval's identity, summing orthogonal Goertzel energies is exactly rotation
 \label{sec:experiments}
 
 \subsection{Edge Localization, Pareto Frontier, and Noise Robustness}
-We first evaluate edge-preserving localization on synthetic translating boundaries (Fig.~\ref{fig:fwhm}--\ref{fig:noise}) and compare against standard baselines in Table~\ref{tab:baseline}. Fixed-scale smoothing ($\sigma=3$) and dense Farneb\"ack optical flow smear moving edges to FWHM $=8$ and $11$~pixels, respectively, whereas the adaptive and adaptive-directional gradient difference tensors halve edge spread to FWHM $=4$~pixels while maintaining high boundary contrast ($70.1$--$78.4$) and dominating classical tensors on the coherence-vs-localization Pareto frontier (Fig.~\ref{fig:pareto}) down to 5~dB SNR (Fig.~\ref{fig:noise}).
+We first evaluate edge-preserving localization on synthetic translating boundaries (Figs.~\ref{fig:fwhm}--\ref{fig:pareto_noise}) and compare against standard baselines in Table~\ref{tab:baseline}. Fixed-scale smoothing ($\sigma=3$) and dense Farneb\"ack optical flow smear moving edges to FWHM $=8$ and $11$~pixels, respectively, whereas the adaptive and adaptive-directional gradient difference tensors halve edge spread to FWHM $=4$~pixels while maintaining high boundary contrast ($70.1$--$78.4$) and dominating classical tensors on the coherence-vs-localization Pareto frontier (Fig.~\ref{fig:pareto_noise}, Left) down to 5~dB SNR (Fig.~\ref{fig:pareto_noise}, Right).
 
 \begin{figure}[h!]
     \centering
-    \includegraphics[width=0.78\textwidth]{../experiments/figures/fig01_fwhm_comparison.pdf}
+    \includegraphics[width=0.78\textwidth]{figures/fig01_fwhm_edge_spread.pdf}
     \caption{Tensor response profile across a translating boundary. Fixed isotropic smoothing smears motion energy laterally, whereas the adaptive formulation confines energy tightly to the moving edge.}
     \label{fig:fwhm}
 \end{figure}
 
 \begin{figure}[h!]
     \centering
-    \includegraphics[width=0.48\textwidth]{../experiments/figures/fig02_pareto_frontier.pdf}
+    \includegraphics[width=0.48\textwidth]{figures/fig02a_pareto_frontier.pdf}
     \hfill
-    \includegraphics[width=0.48\textwidth]{../experiments/figures/fig03_noise_snr.pdf}
+    \includegraphics[width=0.48\textwidth]{figures/fig02b_noise_snr.pdf}
     \caption{(Left)~Pareto frontier of coherence vs. localization edge spread. (Right)~Noise robustness under Additive White Gaussian Noise across SNR levels.}
-    \label{fig:pareto}
-    \label{fig:noise}
+    \label{fig:pareto_noise}
 \end{figure}
 
 \begin{table}[h!]
@@ -150,20 +149,22 @@ We first evaluate edge-preserving localization on synthetic translating boundari
     \end{tabular}
 \end{table}
 
-\subsection{Clinical Pediatric Validation ($N=332$ Mendeley Dataset)}
-\label{sec:clinical_rr}
+\subsection{End-to-End Clinical Video Walkthrough}
+\label{sec:walkthrough}
 We validated the unified respiratory estimator on all $N=332$ handheld clinical videos from the Mendeley Pediatric Respiratory Rate Dataset \cite{Khan2025} (children under five across three healthcare facilities in Bangladesh: ICMH Hospital $n=137$, Community Clinics $n=103$, Upazila Health Complex $n=92$; $1280\times 720$ at $25$~fps, $\sim 60$~s each). All 332 `.dta` metadata records matched 1-to-1 with `.mp4` files with zero missing values, and 134/332 reference rates carry $.5$ fractional values confirming the documented dual-rater Video Expert Panel (VEP) protocol (range $16.0$--$96.5$~RPM, median $37.0$~RPM).
 
-\textbf{End-to-End Clinical Walkthrough:} Fig.~\ref{fig:walkthrough} illustrates the pipeline on subject \texttt{ID-1309} (age 6~months, $\mathrm{GT}=39.0$~RPM; companion 4-panel video \texttt{videos/clinical\_selective\_respiratory\_ID-1309.mp4} and 3-regime montage \texttt{videos/showcase\_multimode\_respiratory.mp4}). The spatio-temporal gating map localizes the moving infant torso while suppressing static bedding (Panels~A--B). Inside the selective zone, both signed Eulerian velocity and despiked $\lambda_1$ recover clean respiratory waveforms (Panel~C), and Panel~D visually confirms the asymmetric $f+2f$ spectral alignment at $38.8$~RPM ($0.2$~RPM error, vs. $16.8$~RPM for legacy Dual-IIR EVM).
+Fig.~\ref{fig:walkthrough} illustrates each stage of the pipeline on clinical subject \texttt{ID-1309} (age 6~months, $\mathrm{GT}=39.0$~RPM; companion 4-panel video \texttt{videos/clinical\_selective\_respiratory\_ID-1309.mp4} and 3-regime montage \texttt{videos/showcase\_multimode\_respiratory.mp4}). The spatio-temporal gating map localizes the moving infant torso while suppressing static bedding (Panels~A--B). Inside the selective zone, both signed Eulerian velocity and despiked $\lambda_1$ recover clean respiratory waveforms (Panel~C), and Panel~D visually confirms the asymmetric $f+2f$ spectral alignment at $38.8$~RPM ($0.2$~RPM error, vs. $16.8$~RPM for legacy Dual-IIR EVM).
 
 \begin{figure}[h!]
     \centering
-    \includegraphics[width=\textwidth]{../experiments/figures/fig09_clinical_video_walkthrough.pdf}
+    \includegraphics[width=\textwidth]{figures/fig03_clinical_walkthrough.pdf}
     \caption{End-to-end clinical walkthrough on Mendeley subject \texttt{ID-1309} ($\mathrm{GT}=39.0$~RPM): (A)~auto-localized chest ROI, (B)~spatio-temporal gating map, (C)~extracted 20~s selective-zone waveforms, and (D)~asymmetric $f+2f$ spectral alignment at $38.8$~RPM.}
     \label{fig:walkthrough}
 \end{figure}
 
-\textbf{Full Dataset Accuracy, Clinical Screening, and Speed ($N=332$):} Table~\ref{tab:mendeley_full} and Fig.~\ref{fig:mendeley_bench}--\ref{fig:gt_diff} summarize performance across all 332 videos. Our unified \textbf{Selective Windowed SNR-Median ($f+2f$)} cuts MAE by $3.5\times$ over Legacy Eulerian ($14.41 \to \mathbf{4.13}$~RPM), cuts RMSE nearly $3\times$ ($21.21 \to \mathbf{7.61}$~RPM), raises Pearson correlation from $0.16 \to \mathbf{0.88}$ (Lin's $\mathrm{CCC}=0.869$), and achieves $\mathbf{76.5\%}$ within $\pm 5$~RPM ($63.9\%$ within $\pm 3$~RPM) at 100\% coverage. On WHO IMCI fast-breathing screening ($\ge 60$~RPM for $<2$~mo, $\ge 50$~RPM for $2$--$11$~mo, $\ge 40$~RPM for $12$--$59$~mo), Sensitivity rises from $25.0\%$ to $\mathbf{91.7\%}$ with $\mathbf{89.5\%}$ Specificity ($\mathrm{F1}=0.824$, Cohen's $\kappa=0.755$). The strictly causal $O(K)$ \texttt{DampedGoertzelBank} reaches $2.00$~RPM median error and $72.0\%$ within $\pm 5$~RPM without FFTs. Single-process CPU runtime on $1280\times 720$ HD video averages $\sim 5.0$~ms/frame ($\sim 200$~FPS), requiring no GPU or pose detector.
+\subsection{Full Clinical Benchmark and Per-Subject Error Analysis ($N=332$)}
+\label{sec:clinical_rr}
+Table~\ref{tab:mendeley_full} and Figs.~\ref{fig:mendeley_bench}--\ref{fig:gt_diff} summarize performance across all 332 clinical videos. Our unified \textbf{Selective Windowed SNR-Median ($f+2f$)} cuts MAE by $3.5\times$ over Legacy Eulerian ($14.41 \to \mathbf{4.13}$~RPM), cuts RMSE nearly $3\times$ ($21.21 \to \mathbf{7.61}$~RPM), raises Pearson correlation from $0.16 \to \mathbf{0.88}$ (Lin's $\mathrm{CCC}=0.869$), and achieves $\mathbf{76.5\%}$ within $\pm 5$~RPM ($63.9\%$ within $\pm 3$~RPM) at 100\% coverage. On WHO IMCI fast-breathing screening ($\ge 60$~RPM for $<2$~mo, $\ge 50$~RPM for $2$--$11$~mo, $\ge 40$~RPM for $12$--$59$~mo), Sensitivity rises from $25.0\%$ to $\mathbf{91.7\%}$ with $\mathbf{89.5\%}$ Specificity ($\mathrm{F1}=0.824$, Cohen's $\kappa=0.755$). The strictly causal $O(K)$ \texttt{DampedGoertzelBank} reaches $2.00$~RPM median error and $72.0\%$ within $\pm 5$~RPM without FFTs. Single-process CPU runtime on $1280\times 720$ HD video averages $\sim 5.0$~ms/frame ($\sim 200$~FPS), requiring no GPU or pose detector.
 
 \begin{table}[h!]
     \centering
@@ -187,19 +188,28 @@ We validated the unified respiratory estimator on all $N=332$ handheld clinical 
 
 \begin{figure}[h!]
     \centering
-    \includegraphics[width=\textwidth]{../experiments/figures/fig08_mendeley_benchmark.pdf}
+    \includegraphics[width=\textwidth]{figures/fig04_mendeley_benchmark.pdf}
     \caption{Unified benchmark across all $N=332$ Mendeley pediatric videos: (A)~MAE and Median AE, (B)~clinical agreement scatter ($r=0.88$ vs. $0.16$ legacy), (C)~Bland-Altman plot by clinical site, and (D)~cumulative accuracy curve.}
     \label{fig:mendeley_bench}
 \end{figure}
 
 \begin{figure}[h!]
     \centering
-    \includegraphics[width=\textwidth]{../experiments/figures/fig13_gt_vs_estimated_difference.pdf}
+    \includegraphics[width=\textwidth]{figures/fig05_gt_vs_estimated_difference.pdf}
     \caption{Per-subject ground-truth vs. estimated RR difference analysis across all $N=332$ videos, residual density, breathing-rate regime breakdown, and paired stratified subjects.}
     \label{fig:gt_diff}
 \end{figure}
 
-\textbf{SQI Confidence Gating and Clinical Limits of Agreement:} Table~\ref{tab:sqi_coverage} demonstrates how abstaining on low-SQI clips (severe agitation or camera shake) tightens clinical agreement monotonically: at 80\% coverage ($n=265$, $\mathrm{SQI}\ge 0.42$), MAE drops to $\mathbf{2.86}$~RPM, median error to $\mathbf{1.60}$~RPM, Pearson $r$ reaches $\mathbf{0.94}$, within-$\pm 5$~RPM accuracy rises to $\mathbf{85.7\%}$, and 95\% Limits of Agreement narrow to $\mathbf{\pm 9.43}$~RPM.
+\subsection{Clinical Reliability: SQI Gating, Illumination Diagnostics, and Inferential Statistics}
+\label{sec:reliability}
+Table~\ref{tab:sqi_coverage} and Fig.~\ref{fig:sqi_diag} demonstrate how calibrated SQI confidence gating separates accurate clips (median $\mathrm{SQI}=0.83$, $n=254$) from agitated/corrupted clips (median $\mathrm{SQI}=0.42$, $n=78$; Mann--Whitney $p=1.8\times 10^{-15}$). Abstaining on the lowest-SQI 20\% of clips (80\% coverage, $n=265$) reduces MAE to $\mathbf{2.86}$~RPM, median error to $\mathbf{1.60}$~RPM, raises Pearson $r$ to $\mathbf{0.94}$, and tightens 95\% Limits of Agreement to $\mathbf{\pm 9.43}$~RPM. Panel~C of Fig.~\ref{fig:sqi_diag} also confirms that sudden auto-exposure luminosity jumps strongly distinguish high-error outliers from clean clips ($p=0.0002$, $\rho=+0.49$), directly motivating our Stage~1 linear mean-ratio photometric normalization.
+
+\begin{figure}[h!]
+    \centering
+    \includegraphics[width=\textwidth]{figures/fig06_sqi_and_diagnostics.pdf}
+    \caption{Clinical reliability diagnostics ($N=332$): (A)~SQI coverage vs. MAE, 95\% LoA, and Pearson $r$; (B)~SQI separation between accurate ($\le 5$~RPM) and inaccurate ($>5$~RPM) videos ($p=1.8\times 10^{-15}$); (C)~auto-exposure luminosity jump comparison motivating Stage~1 linear mean-ratio normalization ($p=0.0002$).}
+    \label{fig:sqi_diag}
+\end{figure}
 
 \begin{table}[h!]
     \centering
@@ -220,12 +230,13 @@ We validated the unified respiratory estimator on all $N=332$ handheld clinical 
 \textbf{Inferential Statistics (Repeated-Measures ANOVA and MANOVA):}
 Across all 7 evaluated methods on the same $N=332$ subjects, repeated-measures ANOVA on absolute error confirmed a highly significant effect ($F(6,1986)=103.44$, $p=1.50\times 10^{-113}$, Greenhouse--Geisser $\varepsilon=0.634$, $p_{GG}=4.56\times 10^{-73}$, $\eta_p^2=0.238$), corroborated by the Friedman test ($\chi^2=417.72$, $p=4.34\times 10^{-87}$). Holm--Bonferroni Wilcoxon post-hoc tests confirmed massive gains over Legacy EVM ($+10.28$~RPM, Cohen's $d_z=0.71$, $p_{\mathrm{Holm}}=1.40\times 10^{-26}$) and Raw Diff ($+9.08$~RPM, $d_z=0.62$, $p_{\mathrm{Holm}}=5.57\times 10^{-24}$). One-way MANOVA on $[\mathrm{Err}_{\mathrm{Win}}, \mathrm{Err}_{\mathrm{EVM}}, \mathrm{Err}_{\mathrm{Goertzel}}, \mathrm{SQI}]$ showed \textit{zero demographic sex bias} (Pillai's trace $=0.0022$, $F=0.18$, $p=0.948$) and confirmed that our 16~s windowed median \textit{neutralized observed coughing} ($p=0.212$, no longer statistically significant), while clinical site ($p<0.0001$) and age group ($p=0.0001$) remained the primary residual covariates.
 
-\textbf{Parameter Landscape and Asymmetric $f+2f$ Verification:}
+\subsection{Parameter Landscape and Asymmetric $f+2f$ Verification}
+\label{sec:param_landscape}
 A 48-video stratified ablation confirmed monotonic improvement from Signed EVM alone ($8.99$~RPM MAE) to $f+2f$ fusion ($8.11$~RPM) and Windowed SNR-Median ($6.87$~RPM). Complementary GPU-accelerated PyTorch gradient descent (NVIDIA RTX 5060 Ti, 60-video split, 300 epochs in $5.36$~s) and 2D parameter-landscape heatmaps (Fig.~\ref{fig:param_heatmap}) independently located the low-MAE valley in the $w_f \approx 0.71, w_{2f} \approx 0.29$ regime, visually corroborating our physical asymmetric breathing model.
 
 \begin{figure}[h!]
     \centering
-    \includegraphics[width=\textwidth]{../experiments/figures/fig12_parameter_heatmap_and_example.pdf}
+    \includegraphics[width=\textwidth]{figures/fig07_parameter_landscape.pdf}
     \caption{2D parameter distribution heatmaps ($w_f$ vs. $\beta$ and frequency tilt vs. $\beta$) with GPU gradient descent trajectory, spatial ST focus overlay on \texttt{ID-1309}, and spectral peak-flip mechanism.}
     \label{fig:param_heatmap}
 \end{figure}
