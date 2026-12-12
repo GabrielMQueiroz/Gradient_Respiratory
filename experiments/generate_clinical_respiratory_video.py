@@ -120,10 +120,14 @@ def main() -> None:
     lam1_despiked = medfilt(np.array(est.lambda1_trace[1:], dtype=np.float64), kernel_size=3)
     lam1_bp = est._bandpass_and_clean(lam1_despiked, f_low, f_high)
 
-    f_band, p_evm_n, p_lam_f_n, p_lam_2f_n, _, p_fused_f2f = est._fused_spectrum(
-        v_primary, lam1_despiked, f_low, f_high
+    raw_cx = np.stack(est.cell_vx_traces[1:], axis=0)
+    raw_cy = np.stack(est.cell_vy_traces[1:], axis=0)
+    cell_vx_bp = np.column_stack([est._bandpass_and_clean(raw_cx[:, c], f_low, f_high) for c in range(raw_cx.shape[1])])
+    cell_vy_bp = np.column_stack([est._bandpass_and_clean(raw_cy[:, c], f_low, f_high) for c in range(raw_cy.shape[1])])
+
+    f_band, p_evm_n, p_lam_f_n, p_lam_2f_n, p_fused_n = est._compute_window_spectra(
+        vx_bp, vy_bp, lam1_despiked, f_low, f_high, cell_vx_bp, cell_vy_bp
     )
-    p_fused_n = p_fused_f2f / (np.max(p_fused_f2f) + 1e-12)
 
     # Normalize traces for clean plotting
     v_norm = v_primary / (np.percentile(np.abs(v_primary), 98) + 1e-9)
@@ -224,16 +228,32 @@ def main() -> None:
     cbar = fig.colorbar(im, ax=ax, fraction=0.046, pad=0.02)
     cbar.set_label("Normalized Motion Weight")
 
-    # Panel C: Extracted Waveforms (Signed EVM & Despiked lambda1)
+    # Panel C: Extracted Waveforms (Signed EVM & Despiked lambda1) + Dataset GT Cadence Reference
     ax = axes[1, 0]
     t = np.arange(len(v_norm)) / fps
+    f_gt_hz = gt_rpm / 60.0
+    # Phase-align a unit reference sinusoid at exact dataset GT frequency (39.0 RPM) to v_norm
+    c_cos = float(np.sum(v_norm * np.cos(2.0 * np.pi * f_gt_hz * t)))
+    c_sin = float(np.sum(v_norm * np.sin(2.0 * np.pi * f_gt_hz * t)))
+    phi_gt = np.arctan2(c_sin, c_cos)
+    gt_ref_wave = 0.72 * np.cos(2.0 * np.pi * f_gt_hz * t - phi_gt)
+
+    # Mark exact GT breath-peak cadence ticks (T = 60 / GT_RPM)
+    t_period = 60.0 / gt_rpm
+    t0_peak = (phi_gt / (2.0 * np.pi * f_gt_hz)) % t_period
+    for tk in np.arange(t0_peak, duration_sec, t_period):
+        ax.axvline(tk, color="#c62828", linestyle=":", linewidth=0.75, alpha=0.35)
+
+    ax.plot(t, gt_ref_wave, color="#c62828", linestyle="--", linewidth=1.35, alpha=0.85,
+            label=f"Dataset GT Reference Cadence ({gt_rpm:.1f} RPM, $T$={t_period:.2f} s)")
     ax.plot(t, v_norm, color="#1b5e20", linewidth=1.6, label="Signed Gradient-Projected EVM ($v_{\\mathrm{PC1}}$)")
     ax.plot(t, l_norm * 0.75 - 2.3, color="#e65100", linewidth=1.4, label="Despiked Eigenvalue Shift ($\\lambda_1$, offset)")
     ax.set_xlim(0, duration_sec)
+    ax.set_ylim(-3.4, 1.85)
     ax.set_xlabel("Time (s)")
     ax.set_ylabel("Normalized Amplitude")
-    ax.set_title("C. Extracted Selective-Zone Respiratory Waveforms (20 s)", fontweight="bold")
-    ax.legend(frameon=True, fontsize=8.5, loc="upper right")
+    ax.set_title("C. Waveforms vs. Dataset GT Cadence (20 s)", fontweight="bold")
+    ax.legend(frameon=True, fontsize=7.8, loc="upper right")
     ax.grid(True, linestyle="--", alpha=0.3)
 
     # Panel D: Asymmetric (f + 2f) Harmonic Spectral Fusion
@@ -248,7 +268,7 @@ def main() -> None:
     ax.set_ylim(0, 1.12)
     ax.set_xlabel("Respiratory Rate (RPM)")
     ax.set_ylabel("Normalized Power Spectral Density")
-    ax.set_title("D. Spectral Fusion: Signed EVM + Asymmetric $\\lambda_1(f + 2f)$", fontweight="bold")
+    ax.set_title("D. Spectral Fusion: Signed EVM + $\\lambda_1(f + 2f)$", fontweight="bold")
     ax.legend(frameon=True, fontsize=8, loc="upper right")
     ax.grid(True, linestyle="--", alpha=0.3)
 
