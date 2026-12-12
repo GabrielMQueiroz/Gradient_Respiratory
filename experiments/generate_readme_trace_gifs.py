@@ -187,15 +187,15 @@ def build_single_subject_gif(data: Dict[str, object], gt_rpm: float, out_path: s
         ax2.plot(data["f_band_rpm"], data["p_fused_n"], color=C_PROP, linewidth=1.45, label=f"Proposed ST-EVM + f+2f ({res['rr_windowed_rpm']:.1f} RPM)")
         ax2.axvline(gt_rpm, color=C_GT, linestyle="-.", linewidth=1.15, label=f"Expert Panel GT ({gt_rpm:.1f} RPM)")
         ax2.set_xlim(14, 95)
-        ax2.set_ylim(0, 1.15)
+        ax2.set_ylim(0, 1.38)
         ax2.set_xlabel("Respiratory Rate (RPM)", color=C_TEXT, fontsize=8)
         ax2.set_ylabel("Norm. PSD", color=C_TEXT, fontsize=8)
         ax2.tick_params(colors=C_MUTED, labelsize=7.8)
         ax2.set_title("2. Spectrum: Legacy EVM vs. Proposed Method", color=C_TEXT, fontsize=9.2, fontweight="bold")
-        ax2.legend(fontsize=7.0, loc="upper right", frameon=True, facecolor="white", edgecolor="#cbd5e1")
+        ax2.legend(fontsize=6.8, loc="upper right", ncol=2, frameon=True, facecolor="white", edgecolor="#cbd5e1", framealpha=0.95)
         ax2.grid(True, linestyle="--", alpha=0.35, color="#cbd5e1")
 
-        # Panel 3: Live Scrolling Traces (thin, crisp lines!)
+        # Panel 3: Live Scrolling Traces (thin, crisp lines + legend above data)
         ax3 = fig.add_subplot(gs[1, :], facecolor=C_PANEL)
         ts = t_all[i0:idx + 1]
         ax3.plot(ts, gt_wave[i0:idx + 1], color=C_GT, linestyle="--", linewidth=0.95, alpha=0.85, label=f"GT Cadence ({gt_rpm:.1f} RPM)")
@@ -203,15 +203,15 @@ def build_single_subject_gif(data: Dict[str, object], gt_rpm: float, out_path: s
         ax3.plot(ts, w_prop[i0:idx + 1], color=C_PROP, linewidth=1.35, label=f"Proposed Selective ST-EVM ({res['rr_windowed_rpm']:.1f} RPM)")
         ax3.plot(ts, w_lam[i0:idx + 1] * 0.55 - 2.1, color=C_LAM, linewidth=1.0, label="Despiked Eigenvalue λ₁(t) (offset)")
         ax3.set_xlim(t_start, t_start + win_sec)
-        ax3.set_ylim(-3.1, 1.75)
+        ax3.set_ylim(-3.1, 2.35)
         ax3.set_xlabel("Time (s)", color=C_TEXT, fontsize=8.2)
         ax3.set_ylabel("Norm. Amplitude", color=C_TEXT, fontsize=8.2)
         ax3.tick_params(colors=C_MUTED, labelsize=7.8)
         ax3.set_title(
             f"3. Live Traces (t = {t_now:4.1f}s) | Legacy: {data['legacy_peak_rpm']:.1f} RPM vs. Proposed: {res['rr_windowed_rpm']:.1f} RPM | GT: {gt_rpm:.1f} RPM (SQI = {res['sqi']:.2f})",
-            color=C_TEXT, fontsize=9.0, fontweight="bold",
+            color=C_TEXT, fontsize=8.8, fontweight="bold", pad=6,
         )
-        ax3.legend(fontsize=7.2, loc="upper left", ncol=4, frameon=True, facecolor="white", edgecolor="#cbd5e1")
+        ax3.legend(fontsize=7.0, loc="upper center", ncol=4, frameon=True, facecolor="white", edgecolor="#cbd5e1", framealpha=0.95)
         ax3.grid(True, linestyle="--", alpha=0.35, color="#cbd5e1")
 
         fig.suptitle(
@@ -222,7 +222,7 @@ def build_single_subject_gif(data: Dict[str, object], gt_rpm: float, out_path: s
         frames_pil.append(fig_to_pil(fig))
         plt.close(fig)
 
-    frames_pil[0].save(out_path, save_all=True, append_images=frames_pil[1:], duration=240, loop=0, optimize=True)
+    frames_pil[0].save(out_path, save_all=True, append_images=frames_pil[1:], duration=165, loop=0, optimize=True)
     print(f"Saved {out_path} ({os.path.getsize(out_path)/1024:.0f} KB)")
 
 
@@ -256,24 +256,26 @@ def build_multiregime_gif(datasets: list, out_path: str) -> None:
             ax.plot(ts, w_leg[i0:idx + 1], color=C_LEG, linewidth=0.85, alpha=0.85, label="Legacy Default EVM")
             ax.plot(ts, w_prop[i0:idx + 1], color=C_PROP, linewidth=1.35, label="Proposed Selective ST-EVM")
             ax.set_xlim(t_s, t_s + win_sec)
-            ax.set_ylim(-1.65, 1.65)
+            ax.set_ylim(-1.65, 1.85)
             ax.tick_params(colors=C_MUTED, labelsize=7.5)
             ax.set_title(
                 f"{label} | GT = {gt_rpm:.1f} RPM | Legacy: {d['legacy_peak_rpm']:.1f} RPM → Proposed: {res['rr_windowed_rpm']:.1f} RPM (SQI = {res['sqi']:.2f})",
                 color=C_TEXT, fontsize=8.8, fontweight="bold", pad=4,
             )
             ax.grid(True, linestyle="--", alpha=0.35, color="#cbd5e1")
-        axes[0].legend(fontsize=7.3, loc="upper right", ncol=3, frameon=True, facecolor="white", edgecolor="#cbd5e1")
+        # Place shared legend cleanly outside above the top subplot (zero data overlap!)
+        handles, labels = axes[0].get_legend_handles_labels()
+        fig.legend(handles, labels, loc="upper center", bbox_to_anchor=(0.5, 0.945), ncol=3, fontsize=8.0, frameon=True, facecolor="white", edgecolor="#cbd5e1")
         axes[-1].set_xlabel("Time (s)", color=C_TEXT, fontsize=8.5)
         fig.suptitle(
             "Legacy Default EVM vs. Proposed Selective ST-EVM Across Pediatric Breathing Regimes (Anonymized Traces)",
-            color=C_TEXT, fontsize=9.8, fontweight="bold", y=0.98,
+            color=C_TEXT, fontsize=9.8, fontweight="bold", y=0.985,
         )
-        plt.tight_layout(rect=[0, 0, 1, 0.95])
+        plt.tight_layout(rect=[0, 0, 1, 0.90])
         frames_pil.append(fig_to_pil(fig))
         plt.close(fig)
 
-    frames_pil[0].save(out_path, save_all=True, append_images=frames_pil[1:], duration=260, loop=0, optimize=True)
+    frames_pil[0].save(out_path, save_all=True, append_images=frames_pil[1:], duration=170, loop=0, optimize=True)
     print(f"Saved {out_path} ({os.path.getsize(out_path)/1024:.0f} KB)")
 
 

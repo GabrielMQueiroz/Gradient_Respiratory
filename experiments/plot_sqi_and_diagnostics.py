@@ -80,10 +80,11 @@ def main() -> None:
     ax.hist(sqi_bad, bins=bins, density=True, color="#c62828", alpha=0.55, edgecolor="white",
             label=f"|Err| > 5 RPM (n={len(sqi_bad)}, med={np.median(sqi_bad):.2f})")
     ax.axvline(0.42, color="black", linestyle="--", linewidth=1.2, label="80% cov. threshold (0.42)")
+    ax.set_ylim(0, 6.2)
     ax.set_xlabel("Signal Quality Index (SQI)")
     ax.set_ylabel("Probability Density")
     ax.set_title(f"B. SQI Separation (MW p = {p_sqi:.1e})", fontweight="bold", pad=8)
-    ax.legend(frameon=True, fontsize=7.8, loc="upper left")
+    ax.legend(frameon=True, fontsize=7.6, loc="upper left", framealpha=0.95)
     ax.grid(True, linestyle="--", alpha=0.3)
 
     # ------------------------------------------------------------------

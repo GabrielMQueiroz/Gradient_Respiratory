@@ -77,10 +77,11 @@ def main() -> None:
     ax.axvline(0.0, color="black", linestyle="-", linewidth=1.1)
 
     ax.set_xlim(-55, 55)
+    ax.set_ylim(0, 0.135)
     ax.set_xlabel("Signed Difference: Estimated − Ground Truth (RPM)")
     ax.set_ylabel("Probability Density")
     ax.set_title("B. Residual Error Distribution (Zero-Centered vs. Biased Baseline)", fontweight="bold", pad=8)
-    ax.legend(frameon=True, fontsize=8, loc="upper left")
+    ax.legend(frameon=True, fontsize=7.8, loc="upper left", framealpha=0.95)
     ax.grid(True, linestyle="--", alpha=0.3)
 
     # ------------------------------------------------------------------

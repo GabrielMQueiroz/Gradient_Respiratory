@@ -59,9 +59,9 @@ def main() -> None:
     ax.set_xticks(x)
     ax.set_xticklabels(labels, fontsize=8.5)
     ax.set_ylabel("Absolute Error (RPM)")
-    ax.set_ylim(0, max(maes) * 1.18)
+    ax.set_ylim(0, max(maes) * 1.28)
     ax.set_title("A. Error Comparison Across Methods (N = 332)", fontweight="bold", pad=8)
-    ax.legend(frameon=True, fontsize=8.5, loc="upper right")
+    ax.legend(frameon=True, fontsize=8.2, loc="upper right", framealpha=0.95)
     ax.grid(axis="y", linestyle="--", alpha=0.35)
 
     # ------------------------------------------------------------------
