@@ -222,12 +222,17 @@ class EulerianEngine:
         diff_vis = np.clip(128.0 + clamped_motion * 18.0, 0, 255).astype(np.uint8)
         relief_bgr = cv2.cvtColor(diff_vis, cv2.COLOR_GRAY2BGR)
 
-        # 9. Coherence-weighted motion scalar (signed gradient projection prevents edge cancellation)
+        # 9. Coherence-weighted motion scalar (rotation-invariant signed gradient projection)
         if cfg.signed_projection:
             grad_norm_sq = ix * ix + iy * iy + 1e-3
-            num_proj = np.sum(coherence_mask * clamped_motion * iy)
             den_proj = np.sum(coherence_mask * grad_norm_sq) + 1e-6
-            motion_scalar = float(num_proj / den_proj)
+            vx_proj = np.sum(coherence_mask * clamped_motion * ix) / den_proj
+            vy_proj = np.sum(coherence_mask * clamped_motion * iy) / den_proj
+            # Preserve dominant axis sign while remaining rotation-invariant in magnitude
+            dom_sign = 1.0 if abs(vy_proj) >= abs(vx_proj) else (1.0 if vx_proj >= 0 else -1.0)
+            if abs(vy_proj) >= abs(vx_proj):
+                dom_sign = 1.0 if vy_proj >= 0 else -1.0
+            motion_scalar = float(dom_sign * np.hypot(vx_proj, vy_proj))
         else:
             motion_scalar = float(np.mean(coherence_mask * clamped_motion))
 

@@ -27,10 +27,10 @@ def main() -> None:
     methods = [
         ("Legacy\nEulerian", "rr_legacy_eulerian", "#9e9e9e"),
         ("Raw Temp.\nDiff", "rr_raw_diff", "#b0bec5"),
-        ("Eigenvalue\n$\\lambda_1(2f\\to f)$", "rr_lambda1_2f", "#ffb74d"),
-        ("Online\nGoertzel", "rr_selective_goertzel", "#42a5f5"),
-        ("Selective\nFused", "rr_selective_fused", "#26a69a"),
-        ("Selective\nSigned EVM", "rr_evm_signed", "#1b5e20"),
+        ("Causal\nGoertzel", "rr_selective_goertzel", "#42a5f5"),
+        ("Fused\n(f+2f)", "rr_selective_fused", "#26a69a"),
+        ("Cross-Spec.\nEVM 4×4", "rr_evm_signed", "#2e7d32"),
+        ("Windowed\nSNR-Med", "rr_windowed_rpm", "#0d47a1"),
     ]
     labels = [m[0] for m in methods]
     maes = [float(np.mean(np.abs(df[m[1]].values - gt))) for m in methods]
@@ -69,7 +69,7 @@ def main() -> None:
     # ------------------------------------------------------------------
     ax = axes[0, 1]
     pred_leg = df["rr_legacy_eulerian"].values
-    pred_sel = df["rr_evm_signed"].values
+    pred_sel = df["rr_windowed_rpm"].values
     r_leg = float(np.corrcoef(gt, pred_leg)[0, 1])
     r_sel = float(np.corrcoef(gt, pred_sel)[0, 1])
 
@@ -77,7 +77,7 @@ def main() -> None:
     ax.fill_between(lims, [lims[0] - 5, lims[1] - 5], [lims[0] + 5, lims[1] + 5], color="#c8e6c9", alpha=0.45, label="±5 RPM clinical band")
     ax.plot(lims, lims, "k--", linewidth=1.2, alpha=0.75, label="Identity (y = x)")
     ax.scatter(gt, pred_leg, s=16, alpha=0.30, color="#78909c", edgecolors="none", label=f"Legacy Eulerian (r = {r_leg:.2f})")
-    ax.scatter(gt, pred_sel, s=22, alpha=0.75, color="#1b5e20", edgecolors="white", linewidth=0.3, label=f"Selective Signed EVM (r = {r_sel:.2f})")
+    ax.scatter(gt, pred_sel, s=22, alpha=0.75, color="#0d47a1", edgecolors="white", linewidth=0.3, label=f"Windowed SNR-Med f+2f (r = {r_sel:.2f})")
 
     ax.set_xlim(lims)
     ax.set_ylim(lims)
@@ -114,7 +114,7 @@ def main() -> None:
 
     ax.set_xlabel("Mean of Reference & Estimated RR (RPM)")
     ax.set_ylabel("Error: Estimated − Reference (RPM)")
-    ax.set_title("C. Bland-Altman Agreement by Clinical Site (Selective Signed EVM)", fontweight="bold", pad=8)
+    ax.set_title("C. Bland-Altman Agreement by Clinical Site (Windowed SNR-Median)", fontweight="bold", pad=8)
     ax.legend(frameon=True, fontsize=7.8, loc="lower left", ncol=2)
     ax.grid(True, linestyle="--", alpha=0.3)
 
@@ -124,9 +124,9 @@ def main() -> None:
     ax = axes[1, 1]
     thresholds = np.linspace(0, 30, 301)
     cdf_specs = [
-        ("Selective Signed EVM (PCA)", "rr_evm_signed", "#1b5e20", "-", 2.2),
-        ("Selective Fused (EVM + $\\lambda_1$)", "rr_selective_fused", "#26a69a", "--", 1.9),
-        ("Selective Online DampedGoertzel", "rr_selective_goertzel", "#1976d2", "-.", 1.9),
+        ("Windowed SNR-Median (f+2f)", "rr_windowed_rpm", "#0d47a1", "-", 2.3),
+        ("Cross-Spectral EVM (4×4)", "rr_evm_signed", "#1b5e20", "--", 1.9),
+        ("Causal Dual-Axis Goertzel", "rr_selective_goertzel", "#1976d2", "-.", 1.9),
         ("Raw Temporal Diff", "rr_raw_diff", "#78909c", ":", 1.6),
         ("Legacy EulerianEngine", "rr_legacy_eulerian", "#d32f2f", ":", 1.8),
     ]

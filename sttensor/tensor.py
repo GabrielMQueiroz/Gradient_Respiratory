@@ -18,6 +18,9 @@ def structure_tensor(
     k: float = 1.0,
     alpha: Optional[float] = None,
     mode: str = "reflect",
+    num_scales: int = 16,
+    scale_spacing: str = "linear",
+    trace_sigma: float = 0.0,
 ) -> np.ndarray:
     """
     Compute 2x2 structure tensor from spatial gradients:
@@ -89,7 +92,16 @@ def structure_tensor(
     T[..., 1, 1] = tyy
 
     if adaptive:
-        T = adaptive_gaussian_filter(T, sigma_max=sigma_max, k=k, alpha=alpha, mode=mode)
+        T = adaptive_gaussian_filter(
+            T,
+            sigma_max=sigma_max,
+            k=k,
+            alpha=alpha,
+            num_scales=num_scales,
+            mode=mode,
+            scale_spacing=scale_spacing,
+            trace_sigma=trace_sigma,
+        )
     elif sigma is not None and sigma > 0.0:
         txx_smooth = gaussian_filter(txx, sigma=sigma, mode=mode)
         txy_smooth = gaussian_filter(txy, sigma=sigma, mode=mode)
@@ -111,6 +123,9 @@ def structure_tensor_from_difference(
     k: float = 1.0,
     alpha: Optional[float] = None,
     mode: str = "reflect",
+    num_scales: int = 16,
+    scale_spacing: str = "linear",
+    trace_sigma: float = 0.0,
 ) -> np.ndarray:
     """
     Compute structure tensor from gradient difference D = ∇I_t - ∇I_{t-1}.
@@ -149,4 +164,7 @@ def structure_tensor_from_difference(
         k=k,
         alpha=alpha,
         mode=mode,
+        num_scales=num_scales,
+        scale_spacing=scale_spacing,
+        trace_sigma=trace_sigma,
     )

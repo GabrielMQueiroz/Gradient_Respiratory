@@ -169,9 +169,10 @@ def main() -> None:
         ("Raw Diff", "rr_raw_diff"),
         ("Legacy EVM", "rr_legacy_eulerian"),
         ("Lambda1(2f)", "rr_lambda1_2f"),
-        ("Online Goertzel", "rr_selective_goertzel"),
-        ("Selective Fused", "rr_selective_fused"),
-        ("Selective Signed EVM", "rr_evm_signed"),
+        ("Causal Dual-Axis Goertzel", "rr_selective_goertzel"),
+        ("Selective Cross-Spectral EVM", "rr_evm_signed"),
+        ("Selective Fused (f+2f)", "rr_selective_fused"),
+        ("Selective Windowed SNR-Median", "rr_windowed_rpm"),
     ]
     err_mat = np.column_stack([np.abs(df[c].values - gt) for _, c in method_cols])
 
@@ -179,8 +180,8 @@ def main() -> None:
     rm_anova = repeated_measures_anova(err_mat)
     friedman_stat, friedman_p = stats.friedmanchisquare(*[err_mat[:, j] for j in range(err_mat.shape[1])])
 
-    # 2. Pairwise Wilcoxon signed-rank vs Selective Signed EVM (Holm-Bonferroni corrected)
-    ref_idx = len(method_cols) - 1  # Selective Signed EVM
+    # 2. Pairwise Wilcoxon signed-rank vs Selective Windowed SNR-Median (Holm-Bonferroni corrected)
+    ref_idx = len(method_cols) - 1  # Selective Windowed SNR-Median
     ref_err = err_mat[:, ref_idx]
     pairwise = []
     raw_ps = []
@@ -188,7 +189,7 @@ def main() -> None:
         stat, p = stats.wilcoxon(err_mat[:, j], ref_err)
         diff = err_mat[:, j] - ref_err
         dz = float(np.mean(diff) / (np.std(diff, ddof=1) + 1e-12))
-        pairwise.append({"comparison": f"{name} vs Selective Signed EVM", "wilcoxon_W": float(stat), "p_raw": float(p), "cohens_dz": dz, "mean_diff_rpm": float(np.mean(diff))})
+        pairwise.append({"comparison": f"{name} vs Selective Windowed SNR-Median", "wilcoxon_W": float(stat), "p_raw": float(p), "cohens_dz": dz, "mean_diff_rpm": float(np.mean(diff))})
         raw_ps.append(float(p))
 
     # Holm-Bonferroni correction
@@ -197,12 +198,12 @@ def main() -> None:
     for rank, idx in enumerate(order):
         pairwise[idx]["p_holm"] = float(min(1.0, raw_ps[idx] * (m - rank)))
 
-    # 3. MANOVA on multivariate outcomes [err_evm, err_fused, err_goertzel, snr_fused]
+    # 3. MANOVA on multivariate outcomes [err_windowed, err_evm, err_goertzel, sqi]
     Y_multi = np.column_stack([
+        np.abs(df["rr_windowed_rpm"].values - gt),
         np.abs(df["rr_evm_signed"].values - gt),
-        np.abs(df["rr_selective_fused"].values - gt),
         np.abs(df["rr_selective_goertzel"].values - gt),
-        df["snr_fused"].values,
+        df["sqi"].values,
     ])
     df["age_group"] = pd.cut(df["age_months"], bins=[-1, 1.9, 11.9, 60.0], labels=["<2m (neonate)", "2-11m (infant)", "12-59m (child)"])
 
@@ -237,12 +238,12 @@ def main() -> None:
             "cohen_kappa": kappa,
         })
 
-    # 5. Subgroup breakdown for Selective Signed EVM
+    # 5. Subgroup breakdown for Selective Windowed SNR-Median
     subgroups = {}
     for col_name in ["facility", "age_group", "cough_observed", "diff_breath_observed"]:
         grp_rows = []
         for val, gdf in df.groupby(col_name, observed=False):
-            e = np.abs(gdf["rr_evm_signed"].values - gdf["gt_rpm"].values)
+            e = np.abs(gdf["rr_windowed_rpm"].values - gdf["gt_rpm"].values)
             grp_rows.append({
                 "group": str(val),
                 "n": int(len(gdf)),

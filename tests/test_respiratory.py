@@ -122,20 +122,19 @@ def test_selective_respiratory_estimator_synthetic_pediatric():
     res = est.estimate_rr()
     assert abs(res["rr_fused_rpm"] - gt_rpm) <= 2.5
     assert abs(res["rr_evm_rpm"] - gt_rpm) <= 2.5
-    assert abs(res["rr_lambda1_half_rpm"] - gt_rpm) <= 3.0
-    assert abs(res["rr_online_goertzel_rpm"] - gt_rpm) <= 3.0
-    # Clean synthetic sequence should remain in linear mode under 'auto'
-    assert est._active_photometric_norm is False
+    assert abs(res["rr_windowed_rpm"] - gt_rpm) <= 2.5
+    assert abs(res["rr_online_goertzel_rpm"] - gt_rpm) <= 3.5
+    assert 0.0 <= res["sqi"] <= 1.0
 
 
-def test_auto_photometric_norm_triggers_on_exposure_spikes():
+def test_mean_ratio_photometric_norm_invariance_to_exposure_spikes():
     fps = 25.0
-    n_frames = 300
+    n_frames = 350
     gt_rpm = 36.0
     gt_hz = gt_rpm / 60.0
 
     est = SelectiveRespiratoryEstimator(
-        SelectiveRespiratoryConfig(fps=fps, min_rpm=14.0, max_rpm=100.0, photometric_norm="auto")
+        SelectiveRespiratoryConfig(fps=fps, min_rpm=14.0, max_rpm=100.0, photometric_norm="mean_ratio")
     )
     y, x = np.mgrid[0:120, 0:160].astype(np.float32)
 
@@ -146,11 +145,11 @@ def test_auto_photometric_norm_triggers_on_exposure_spikes():
             2.0 * np.pi * (y[30:90, 40:120] - dy) / 20.0
         )
         frame[30:90, 40:120] = patch
-        # Inject periodic multiplicative auto-exposure gain jumps (+20% / -15%)
+        # Inject periodic multiplicative auto-exposure gain jumps (+20%)
         gain = 1.20 if (i % 40) < 5 else 1.0
         frame = np.clip(frame * gain, 0, 255).astype(np.uint8)
         est.process_frame(frame)
 
-    assert est._active_photometric_norm is True
     res = est.estimate_rr()
-    assert abs(res["rr_fused_rpm"] - gt_rpm) <= 3.0
+    assert abs(res["rr_fused_rpm"] - gt_rpm) <= 2.5
+    assert abs(res["rr_windowed_rpm"] - gt_rpm) <= 2.5

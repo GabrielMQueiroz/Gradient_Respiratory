@@ -21,7 +21,7 @@ def main() -> None:
     setup_publication_style()
 
     df = pd.read_csv(os.path.join("experiments", "results", "mendeley_benchmark.csv"))
-    df["diff_evm"] = df["rr_evm_signed"] - df["gt_rpm"]
+    df["diff_evm"] = df["rr_windowed_rpm"] - df["gt_rpm"]
     df["abs_err_evm"] = np.abs(df["diff_evm"])
     df["diff_legacy"] = df["rr_legacy_eulerian"] - df["gt_rpm"]
 
@@ -35,7 +35,7 @@ def main() -> None:
     dfs = df.sort_values("gt_rpm").reset_index(drop=True)
     x_idx = np.arange(len(dfs))
     gt_s = dfs["gt_rpm"].values
-    est_s = dfs["rr_evm_signed"].values
+    est_s = dfs["rr_windowed_rpm"].values
     abs_s = dfs["abs_err_evm"].values
 
     # Color-coded error stems
@@ -129,14 +129,14 @@ def main() -> None:
 
     for i, row in sub.iterrows():
         gt_v = float(row["gt_rpm"])
-        est_v = float(row["rr_evm_signed"])
+        est_v = float(row["rr_windowed_rpm"])
         delta = est_v - gt_v
         col = "#2e7d32" if abs(delta) <= 5.0 else ("#fb8c00" if abs(delta) <= 15.0 else "#c62828")
         ax.plot([gt_v, est_v], [i, i], color=col, linewidth=2.2, alpha=0.85)
         ax.text(max(gt_v, est_v) + 1.8, i, f"{delta:+.1f}", va="center", ha="left", fontsize=8, color=col, fontweight="bold")
 
     ax.scatter(sub["gt_rpm"], y_pos, color="black", s=55, marker="o", zorder=5, label="Ground Truth (GT)")
-    ax.scatter(sub["rr_evm_signed"], y_pos, color="#1b5e20", s=65, marker="^", edgecolor="white", linewidth=0.5, zorder=6, label="Estimated (Selective EVM)")
+    ax.scatter(sub["rr_windowed_rpm"], y_pos, color="#0d47a1", s=65, marker="^", edgecolor="white", linewidth=0.5, zorder=6, label="Estimated (Windowed SNR-Med)")
 
     ax.set_yticks(y_pos)
     ax.set_yticklabels([f"ID-{int(cid)}" for cid in sub["child_id"]], fontsize=8.5)
