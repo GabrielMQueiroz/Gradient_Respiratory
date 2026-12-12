@@ -21,6 +21,7 @@ Launch:
 
 import glob
 import os
+import tempfile
 from datetime import datetime
 from typing import Dict, List, Optional, Tuple
 
@@ -32,12 +33,12 @@ from plotly.subplots import make_subplots
 from scipy.signal import butter, medfilt, sosfiltfilt
 import streamlit as st
 
+from sttensor.eulerian import EulerianConfig, EulerianEngine
 from sttensor.respiratory import (
     SelectiveRespiratoryConfig,
     SelectiveRespiratoryEstimator,
     _fast_gaussian,
     _fast_scharr,
-    _resize_gray,
 )
 
 REVIEW_CSV = os.path.join("experiments", "results", "human_clinical_reviews.csv")
@@ -64,16 +65,20 @@ def load_dataset_catalog(data_root: str) -> pd.DataFrame:
     return meta
 
 
-@st.cache_data(show_spinner="Running Selective Spatio-Temporal Estimator on video...")
-def analyze_video_cached(
+@st.cache_data(show_spinner="Rendering real-time 4-panel diagnostic video...")
+def render_diagnostic_video_bytes(
     video_path: str,
     max_seconds: float,
+    gt_rpm: float,
     min_rpm: float,
     max_rpm: float,
     photometric_norm: str,
     bg_motion_comp: bool,
     pre_emphasis: float,
-) -> Dict[str, object]:
+    cell_r: int,
+    cell_c: int,
+) -> Tuple[bytes, Dict[str, object]]:
+    """Run SelectiveRespiratoryEstimator and render a browser-playable 4-panel WebM video."""
     cap = cv2.VideoCapture(video_path)
     fps = cap.get(cv2.CAP_PROP_FPS) or 25.0
     max_frames = int(round(fps * max_seconds))
@@ -87,10 +92,24 @@ def analyze_video_cached(
         pre_emphasis=pre_emphasis,
     )
     est = SelectiveRespiratoryEstimator(cfg)
+    evm_engine = EulerianEngine(width=320, height=180)
+    evm_cfg = EulerianConfig(
+        alpha=28.0,
+        tau=8.0,
+        use_butterworth=True,
+        fps=fps,
+        f_low=min_rpm / 60.0,
+        f_high=min(max_rpm / 60.0, 0.45 * fps),
+        use_scharr=True,
+        use_st_gating=True,
+        signed_projection=True,
+    )
 
-    thumbs_rgb: List[np.ndarray] = []
+    pw, ph = 480, 270
+    frames_small: List[np.ndarray] = []
+    mag_small: List[np.ndarray] = []
     gate_maps: List[np.ndarray] = []
-    prev_gray = None
+    roi_boxes: List[Tuple[float, float, float, float]] = []
     prev_grad = None
     n = 0
 
@@ -99,26 +118,36 @@ def analyze_video_cached(
         if not ret:
             break
         est.process_frame(frame)
-        # Store lightweight 320x180 preview frames every 2nd frame for smooth scrubbing
-        if n % 2 == 0:
-            small_bgr = cv2.resize(frame, (320, 180), interpolation=cv2.INTER_AREA)
-            thumbs_rgb.append(cv2.cvtColor(small_bgr, cv2.COLOR_BGR2RGB))
-            g = cv2.cvtColor(small_bgr, cv2.COLOR_BGR2GRAY).astype(np.float32)
-            gx, gy = _fast_scharr(g)
-            if prev_grad is not None:
-                dx, dy = gx - prev_grad[0], gy - prev_grad[1]
-                txx = _fast_gaussian(dx * dx, 5, 1.0)
-                tyy = _fast_gaussian(dy * dy, 5, 1.0)
-                txy = _fast_gaussian(dx * dy, 5, 1.0)
-                tr = txx + tyy
-                dl = np.hypot(txx - tyy, 2.0 * txy)
-                lam1 = 0.5 * (tr + dl)
-                coh = np.clip(dl / (tr + 1e-6), 0.0, 1.0)
-                gate_maps.append((coh * np.sqrt(np.maximum(lam1, 0.0))).astype(np.float32))
-            else:
-                gate_maps.append(np.zeros_like(g, dtype=np.float32))
-            prev_gray = g
-            prev_grad = (gx, gy)
+        small = cv2.resize(frame, (pw, ph), interpolation=cv2.INTER_AREA)
+        frames_small.append(small)
+        roi_boxes.append(est._roi_norm)
+
+        # Selective-zone Eulerian magnification inside localized ROI
+        x1 = int(est._roi_norm[0] * pw)
+        y1 = int(est._roi_norm[1] * ph)
+        x2 = min(pw, max(x1 + 32, int(est._roi_norm[2] * pw)))
+        y2 = min(ph, max(y1 + 32, int(est._roi_norm[3] * ph)))
+        roi_bgr = cv2.resize(small[y1:y2, x1:x2], (320, 180), interpolation=cv2.INTER_AREA)
+        mag_roi, _, _, _, _, _ = evm_engine.process(roi_bgr, evm_cfg)
+        mag_full = small.copy()
+        mag_full[y1:y2, x1:x2] = cv2.resize(mag_roi, (x2 - x1, y2 - y1), interpolation=cv2.INTER_LINEAR)
+        mag_small.append(mag_full)
+
+        g = cv2.cvtColor(cv2.resize(small, (240, 135)), cv2.COLOR_BGR2GRAY).astype(np.float32)
+        gx, gy = _fast_scharr(g)
+        if prev_grad is not None:
+            dx, dy = gx - prev_grad[0], gy - prev_grad[1]
+            txx = _fast_gaussian(dx * dx, 5, 1.0)
+            tyy = _fast_gaussian(dy * dy, 5, 1.0)
+            txy = _fast_gaussian(dx * dy, 5, 1.0)
+            tr = txx + tyy
+            dl = np.hypot(txx - tyy, 2.0 * txy)
+            lam1 = 0.5 * (tr + dl)
+            coh = np.clip(dl / (tr + 1e-6), 0.0, 1.0)
+            gate_maps.append((coh * np.sqrt(np.maximum(lam1, 0.0))).astype(np.float32))
+        else:
+            gate_maps.append(np.zeros_like(g, dtype=np.float32))
+        prev_grad = (gx, gy)
         n += 1
     cap.release()
 
@@ -141,7 +170,6 @@ def analyze_video_cached(
     )
 
     # Two-stage narrowband fundamental-tracked waveform ([0.65*f0, 1.45*f0])
-    # Removes 2f harmonic double-cycles without attenuating high-rate neonates!
     f0_hz = max(res["rr_windowed_rpm"] / 60.0, f_lo)
     nb_lo = max(f_lo, 0.65 * f0_hz)
     nb_hi = min(0.48 * fps, 1.45 * f0_hz)
@@ -152,7 +180,85 @@ def analyze_video_cached(
     else:
         v_narrow = v_pc1.copy()
 
-    return {
+    # Normalize waveforms for live scrolling oscilloscope panel
+    v_wide_n = v_pc1 / (np.percentile(np.abs(v_pc1), 98) + 1e-9)
+    v_nar_n = v_narrow / (np.percentile(np.abs(v_narrow), 98) + 1e-9)
+    cell_idx = cell_r * 4 + cell_c
+    c_sig = cell_vy_bp[:, cell_idx]
+    c_norm = c_sig / (np.percentile(np.abs(c_sig), 98) + 1e-9)
+
+    t_axis = np.arange(len(v_wide_n)) / fps
+    f_gt = gt_rpm / 60.0
+    phi = np.arctan2(np.sum(v_nar_n * np.sin(2 * np.pi * f_gt * t_axis)), np.sum(v_nar_n * np.cos(2 * np.pi * f_gt * t_axis)))
+    gt_wave = 0.85 * np.cos(2 * np.pi * f_gt * t_axis - phi)
+
+    # Encode 2x2 real-time diagnostic video as browser-native VP8 WebM
+    tmp_path = os.path.join(tempfile.gettempdir(), f"sttensor_review_{os.getpid()}_{cell_idx}.webm")
+    writer = cv2.VideoWriter(tmp_path, cv2.VideoWriter_fourcc(*"VP80"), fps, (pw * 2, ph * 2))
+    g_scale = float(np.percentile(np.stack(gate_maps[min(10, len(gate_maps) - 1):]), 99.0)) + 1e-6
+
+    y_edges = np.linspace(int(0.06 * ph), int(0.94 * ph), 5, dtype=int)
+    x_edges = np.linspace(int(0.06 * pw), int(0.94 * pw), 5, dtype=int)
+    win_len = int(round(fps * 8.0))
+
+    for i in range(1, len(frames_small)):
+        rn = roi_boxes[i]
+        rx1, ry1, rx2, ry2 = int(rn[0] * pw), int(rn[1] * ph), int(rn[2] * pw), int(rn[3] * ph)
+
+        # Panel 1: Input + Auto ST-ROI + 4x4 grid + selected cell
+        p1 = frames_small[i].copy()
+        cv2.rectangle(p1, (rx1, ry1), (rx2, ry2), (0, 230, 80), 2)
+        for ye in y_edges:
+            cv2.line(p1, (x_edges[0], ye), (x_edges[-1], ye), (170, 170, 170), 1)
+        for xe in x_edges:
+            cv2.line(p1, (xe, y_edges[0]), (xe, y_edges[-1]), (170, 170, 170), 1)
+        cv2.rectangle(p1, (x_edges[cell_c], y_edges[cell_r]), (x_edges[cell_c + 1], y_edges[cell_r + 1]), (0, 220, 255), 2)
+        cv2.rectangle(p1, (0, 0), (pw, 26), (15, 15, 15), -1)
+        cv2.putText(p1, f"1. Input + ROI + Cell({cell_r},{cell_c}) | t={i/fps:4.1f}s | GT={gt_rpm:.1f}", (8, 18),
+                    cv2.FONT_HERSHEY_SIMPLEX, 0.45, (100, 255, 140), 1, cv2.LINE_AA)
+
+        # Panel 2: Live ST Gating Map
+        gm = (np.clip(gate_maps[i] / g_scale, 0.0, 1.0) * 255.0).astype(np.uint8)
+        p2 = cv2.resize(cv2.applyColorMap(gm, cv2.COLORMAP_INFERNO), (pw, ph))
+        cv2.rectangle(p2, (0, 0), (pw, 26), (15, 15, 15), -1)
+        cv2.putText(p2, "2. Spatio-Temporal Gating (coh * sqrt(lam1))", (8, 18),
+                    cv2.FONT_HERSHEY_SIMPLEX, 0.45, (255, 220, 160), 1, cv2.LINE_AA)
+
+        # Panel 3: Live Selective-Zone Eulerian Magnification
+        p3 = mag_small[i].copy()
+        cv2.rectangle(p3, (rx1, ry1), (rx2, ry2), (0, 200, 255), 2)
+        cv2.rectangle(p3, (0, 0), (pw, 26), (15, 15, 15), -1)
+        cv2.putText(p3, f"3. Selective Eulerian Mag (ROI only) | Est={res['rr_windowed_rpm']:.1f} RPM", (8, 18),
+                    cv2.FONT_HERSHEY_SIMPLEX, 0.45, (120, 230, 255), 1, cv2.LINE_AA)
+
+        # Panel 4: Live Scrolling Oscilloscope
+        p4 = np.full((ph, pw, 3), 18, dtype=np.uint8)
+        cv2.putText(p4, "4. Live Waveforms (8s): GT(red) Wide(grn) Narrow(blu) Cell(org)", (8, 18),
+                    cv2.FONT_HERSHEY_SIMPLEX, 0.40, (235, 235, 235), 1, cv2.LINE_AA)
+        s0 = max(0, i - win_len)
+        m = i - s0
+        if m >= 2:
+            xs = np.linspace(14, pw - 14, m).astype(np.int32)
+            y_gt = (ph * 0.42 - np.clip(gt_wave[s0:i], -1.5, 1.5) * 48).astype(np.int32)
+            y_wd = (ph * 0.42 - np.clip(v_wide_n[s0:i], -1.5, 1.5) * 48).astype(np.int32)
+            y_nr = (ph * 0.42 - np.clip(v_nar_n[s0:i], -1.5, 1.5) * 48).astype(np.int32)
+            y_cl = (ph * 0.80 - np.clip(c_norm[s0:i], -1.5, 1.5) * 34).astype(np.int32)
+            cv2.polylines(p4, [np.stack([xs, y_gt], axis=1).reshape(-1, 1, 2)], False, (70, 70, 230), 1, cv2.LINE_AA)
+            cv2.polylines(p4, [np.stack([xs, y_wd], axis=1).reshape(-1, 1, 2)], False, (70, 210, 90), 1, cv2.LINE_AA)
+            cv2.polylines(p4, [np.stack([xs, y_nr], axis=1).reshape(-1, 1, 2)], False, (255, 190, 40), 2, cv2.LINE_AA)
+            cv2.polylines(p4, [np.stack([xs, y_cl], axis=1).reshape(-1, 1, 2)], False, (40, 160, 255), 2, cv2.LINE_AA)
+
+        writer.write(np.vstack([np.hstack([p1, p2]), np.hstack([p3, p4])]))
+
+    writer.release()
+    with open(tmp_path, "rb") as f:
+        video_bytes = f.read()
+    try:
+        os.remove(tmp_path)
+    except OSError:
+        pass
+
+    return video_bytes, {
         "fps": fps,
         "n_frames": n,
         "res": res,
@@ -167,8 +273,6 @@ def analyze_video_cached(
         "p_lam_f_n": p_lam_f_n,
         "p_lam_2f_n": p_lam_2f_n,
         "p_fused_n": p_fused_n,
-        "thumbs_rgb": thumbs_rgb,
-        "gate_maps": gate_maps,
         "roi_norm": est._roi_norm,
     }
 
@@ -286,9 +390,10 @@ def main() -> None:
     cell_c = st.sidebar.slider("Cell Col (0=Left, 3=Right)", 0, 3, 1)
     cell_idx = cell_r * 4 + cell_c
 
-    # Run analysis
-    data = analyze_video_cached(
-        str(row["video_path"]), max_seconds, min_rpm, max_rpm, photometric_norm, bg_motion_comp, pre_emphasis
+    # Run analysis & render real playable 4-panel WebM diagnostic video
+    video_bytes, data = render_diagnostic_video_bytes(
+        str(row["video_path"]), max_seconds, gt_rpm, min_rpm, max_rpm,
+        photometric_norm, bg_motion_comp, pre_emphasis, cell_r, cell_c,
     )
     res = data["res"]
     fps = float(data["fps"])
@@ -305,23 +410,17 @@ def main() -> None:
     c6.metric("Clinical Metadata", f"{int(age_m)} mo | Cough: {row.get('cough_observed', 'N/A')}")
 
     # ------------------------------------------------------------------
-    # Row 1: Frame Scrubber + Spatio-Temporal Gating Overlay
+    # Row 1: Real Playable 4-Panel Diagnostic Video + Original Raw Video Tab
     # ------------------------------------------------------------------
-    thumbs = data["thumbs_rgb"]
-    gmaps = data["gate_maps"]
-    max_t = (len(data["v_pc1"]) - 1) / fps
-    t_cur = st.slider("Scrub Video Timestamp (s) — synced with vertical cursor below", 0.0, float(max_t), min(10.0, float(max_t)), 0.1)
-    thumb_idx = min(len(thumbs) - 1, max(0, int(round(t_cur * fps / 2.0))))
-
-    col_img1, col_img2 = st.columns(2)
-    with col_img1:
-        overlay_img = draw_grid_overlay(thumbs[thumb_idx], data["roi_norm"], cell_r, cell_c)
-        st.image(overlay_img, caption=f"Frame @ t={t_cur:.1f}s | Green: Auto ST-ROI | Yellow: Inspected Cell ({cell_r},{cell_c})", use_container_width=True)
-    with col_img2:
-        g_scale = float(np.percentile(np.stack(gmaps[min(5, len(gmaps)-1):]), 99.0)) + 1e-6
-        gm_u8 = (np.clip(gmaps[thumb_idx] / g_scale, 0.0, 1.0) * 255.0).astype(np.uint8)
-        gm_rgb = cv2.cvtColor(cv2.applyColorMap(gm_u8, cv2.COLORMAP_INFERNO), cv2.COLOR_BGR2RGB)
-        st.image(gm_rgb, caption="Spatio-Temporal Gradient Gating Map (coh · √λ₁)", use_container_width=True)
+    tab_diag, tab_raw = st.tabs(["Real-Time 4-Panel Diagnostic Video (Play / Pause / Slow-Mo)", "Original Full-HD Clinical MP4"])
+    with tab_diag:
+        st.video(video_bytes, format="video/webm")
+        st.caption(
+            "Use the native video player controls to Play, Pause, or slow down playback (0.5×) "
+            "to watch the chest & abdomen motion in real time alongside the ST gating map, selective Eulerian magnification, and live scrolling waveforms."
+        )
+    with tab_raw:
+        st.video(str(row["video_path"]))
 
     # ------------------------------------------------------------------
     # Row 2: Interactive Plotly Waveforms (Double-Cycle Diagnostic!)
@@ -352,9 +451,6 @@ def main() -> None:
 
     fig_w.add_trace(go.Scatter(x=t_axis, y=cell_norm, name=f"Cell ({cell_r},{cell_c}) v_y", line=dict(color="#ef6c00", width=1.7)), row=2, col=1)
     fig_w.add_trace(go.Scatter(x=t_axis, y=data["bg_motion"], name="Background Camera Shake", line=dict(color="#6a1b9a", width=1.4), fill="tozeroy"), row=3, col=1)
-
-    for r_i in (1, 2, 3):
-        fig_w.add_vline(x=t_cur, line_width=1.5, line_dash="dot", line_color="black", row=r_i, col=1)
 
     fig_w.update_layout(height=580, margin=dict(l=30, r=20, t=40, b=30), legend=dict(orientation="h", y=1.06))
     fig_w.update_xaxes(title_text="Time (s)", row=3, col=1)
