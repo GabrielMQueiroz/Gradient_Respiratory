@@ -153,3 +153,72 @@ def test_mean_ratio_photometric_norm_invariance_to_exposure_spikes():
     res = est.estimate_rr()
     assert abs(res["rr_fused_rpm"] - gt_rpm) <= 2.5
     assert abs(res["rr_windowed_rpm"] - gt_rpm) <= 2.5
+
+
+def test_external_roi_gate_rejects_background_distractor():
+    fps = 25.0
+    n_frames = 350
+    gt_rpm = 38.0
+    distractor_rpm = 72.0
+    gt_hz = gt_rpm / 60.0
+    dist_hz = distractor_rpm / 60.0
+
+    est = SelectiveRespiratoryEstimator(
+        SelectiveRespiratoryConfig(fps=fps, min_rpm=14.0, max_rpm=100.0)
+    )
+    y, x = np.mgrid[0:120, 0:160].astype(np.float32)
+    roi_mask = np.zeros((120, 160), dtype=np.float32)
+    roi_mask[30:90, 20:80] = 1.0
+    bg_mask = roi_mask < 0.5
+
+    for i in range(n_frames):
+        dy_gt = 1.5 * np.sin(2.0 * np.pi * gt_hz * i / fps)
+        dy_dist = 3.5 * np.sin(2.0 * np.pi * dist_hz * i / fps)
+        frame = np.full((120, 160), 100.0, dtype=np.float32)
+        # True chest in left ROI
+        frame[30:90, 20:80] = 128.0 + 50.0 * np.sin(2.0 * np.pi * x[30:90, 20:80] / 20.0) * np.sin(
+            2.0 * np.pi * (y[30:90, 20:80] - dy_gt) / 20.0
+        )
+        # Stronger distractor in right half (outside ROI)
+        frame[20:100, 95:150] = 128.0 + 70.0 * np.sin(2.0 * np.pi * x[20:100, 95:150] / 18.0) * np.sin(
+            2.0 * np.pi * (y[20:100, 95:150] - dy_dist) / 18.0
+        )
+        est.process_frame(
+            np.clip(frame, 0, 255).astype(np.uint8),
+            roi_gate=roi_mask,
+            bg_mask_override=bg_mask,
+        )
+
+    res = est.estimate_rr()
+    assert abs(res["rr_evm_rpm"] - gt_rpm) <= 2.5
+    assert abs(res["rr_windowed_rpm"] - gt_rpm) <= 2.5
+
+
+def test_plateau_depth_roi_and_sqi_fallback():
+    from sttensor.depth_roi import build_plateau_depth_roi, select_sqi_depth_fallback
+
+    # Synthetic disparity: far background = 1.0, torso = 3.0, close hand = 6.0
+    depth = np.full((60, 80), 1.0, dtype=np.float32)
+    depth[15:45, 20:60] = 3.0
+    depth[10:20, 5:15] = 6.0
+
+    w_depth, bg_mask = build_plateau_depth_roi(depth)
+    assert w_depth.shape == depth.shape
+    # Torso should keep high weight (>= 0.85) despite closer hand
+    assert float(np.mean(w_depth[20:40, 25:55])) >= 0.85
+    # Far background must be suppressed to 0 and marked as background
+    assert float(np.mean(w_depth[0:5, 0:5])) == 0.0
+    assert bool(bg_mask[2, 2]) is True
+
+    # SQI fallback logic
+    base_clean = {"rr_evm_rpm": 30.0, "rr_windowed_rpm": 30.0, "sqi": 0.80}
+    base_noisy = {"rr_evm_rpm": 20.0, "rr_windowed_rpm": 20.0, "sqi": 0.25}
+    depth_alt = {"rr_evm_rpm": 45.0, "rr_windowed_rpm": 45.0, "sqi": 0.60}
+
+    out_clean = select_sqi_depth_fallback(base_clean, depth_alt, sqi_threshold=0.45)
+    assert out_clean["used_depth_fallback"] is False
+    assert out_clean["rr_windowed_rpm"] == 30.0
+
+    out_noisy = select_sqi_depth_fallback(base_noisy, depth_alt, sqi_threshold=0.45)
+    assert out_noisy["used_depth_fallback"] is True
+    assert out_noisy["rr_windowed_rpm"] == 45.0

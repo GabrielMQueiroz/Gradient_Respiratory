@@ -308,8 +308,20 @@ class SelectiveRespiratoryEstimator:
 
         return soft_mask
 
-    def process_frame(self, frame: np.ndarray) -> Dict[str, float]:
-        """Process a single BGR or grayscale frame on a fixed grid in <2 ms."""
+    def process_frame(
+        self,
+        frame: np.ndarray,
+        roi_override: Optional[np.ndarray] = None,
+        roi_gate: Optional[np.ndarray] = None,
+        bg_mask_override: Optional[np.ndarray] = None,
+    ) -> Dict[str, float]:
+        """Process a single BGR or grayscale frame on a fixed grid in <2 ms.
+
+        Optional external ROI / background masks (e.g. from YOLO-seg or Depth Anything V2):
+        - ``roi_override``: float32 mask in [0, 1] replacing the Dual-IIR soft mask.
+        - ``roi_gate``: float32 mask in [0, 1] multiplicatively gating the Dual-IIR soft mask.
+        - ``bg_mask_override``: boolean mask defining background pixels for camera-motion compensation.
+        """
         if frame.ndim == 3:
             if _HAS_CV2:
                 gray_full = cv2.cvtColor(frame, cv2.COLOR_BGR2GRAY)
@@ -321,10 +333,26 @@ class SelectiveRespiratoryEstimator:
         gray = _resize_gray(gray_full, self.cfg.proc_width)
         gray = self._apply_photometric_norm(gray)
 
-        soft_mask = self._update_soft_roi_mask(gray)
+        iir_soft_mask = self._update_soft_roi_mask(gray)
+        soft_mask = iir_soft_mask
+        H, W = gray.shape
+
+        if roi_override is not None:
+            m_ov = np.asarray(roi_override, dtype=np.float32)
+            if m_ov.shape[:2] != (H, W):
+                m_ov = cv2.resize(m_ov, (W, H), interpolation=cv2.INTER_LINEAR) if _HAS_CV2 else m_ov
+            soft_mask = np.clip(m_ov, 0.0, 1.0)
+        elif roi_gate is not None:
+            m_gt = np.asarray(roi_gate, dtype=np.float32)
+            if m_gt.shape[:2] != (H, W):
+                m_gt = cv2.resize(m_gt, (W, H), interpolation=cv2.INTER_LINEAR) if _HAS_CV2 else m_gt
+            gated = soft_mask * np.clip(m_gt, 0.0, 1.0)
+            g_max = float(np.max(gated))
+            if g_max > 1e-6:
+                soft_mask = gated / g_max
+
         gx, gy = _fast_scharr(gray)
 
-        H, W = gray.shape
         n_cells = self.cfg.grid_rows * self.cfg.grid_cols
         vx, vy, lam1_mean, bg_mag, energy = 0.0, 0.0, 0.0, 0.0, 0.0
         c_vx = np.zeros(n_cells, dtype=np.float32)
@@ -354,7 +382,13 @@ class SelectiveRespiratoryEstimator:
             # Global background camera-motion compensation from low-ROI-weight pixels
             vx_bg, vy_bg = 0.0, 0.0
             if self.cfg.bg_motion_comp and self._frame_idx >= 5:
-                bg_mask = (soft_mask < 0.10) & (grad_sq > 4.0)
+                if bg_mask_override is not None:
+                    m_bg = np.asarray(bg_mask_override, dtype=np.uint8)
+                    if m_bg.shape[:2] != (H, W):
+                        m_bg = cv2.resize(m_bg, (W, H), interpolation=cv2.INTER_NEAREST) if _HAS_CV2 else m_bg
+                    bg_mask = (m_bg > 0) & (iir_soft_mask < 0.10) & (grad_sq > 4.0)
+                else:
+                    bg_mask = (soft_mask < 0.10) & (grad_sq > 4.0)
                 if int(np.count_nonzero(bg_mask)) >= 32:
                     vx_bg = float(np.median(vx_map[bg_mask]))
                     vy_bg = float(np.median(vy_map[bg_mask]))
